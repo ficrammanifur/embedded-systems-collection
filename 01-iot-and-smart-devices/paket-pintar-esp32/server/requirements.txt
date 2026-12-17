@@ -1,0 +1,7 @@
+Flask==3.0.3
+python-dotenv==1.0.1
+google-generativeai==0.8.6  # Updated untuk stability
+gTTS==2.5.3
+paho-mqtt==1.6.1  # Latest stable untuk Python MQTT
+speechrecognition==3.10.0  # Kalau belum ada, tambah untuk STT
+pydub==0.25.1     # Untuk konversi audioO

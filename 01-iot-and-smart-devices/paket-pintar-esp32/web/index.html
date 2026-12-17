@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Paket Pintar Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-content">
+                <h1 class="logo">📦 Paket Pintar</h1>
+                <button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle theme">
+                    <span class="theme-icon">🌙</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Tab Navigation -->
+        <nav class="tab-nav">
+            <button class="tab-btn active" onclick="showTab('chat')" data-tab="chat">
+                <span class="tab-icon">💬</span>
+                <span>Chat</span>
+            </button>
+            <button class="tab-btn" onclick="showTab('dashboard')" data-tab="dashboard">
+                <span class="tab-icon">📊</span>
+                <span>Dashboard</span>
+            </button>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="content">
+            <!-- Chat Tab -->
+            <div id="chat" class="tab-content active">
+                <div class="chat-container">
+                    <div id="chat-log" class="chat-log">
+                        <div class="chat-message welcome">
+                            <p><strong>Asisten AI</strong></p>
+                            <p>Halo! Saya siap membantu Anda. Ketik pertanyaan atau perintah Anda.</p>
+                        </div>
+                    </div>
+                    
+                    <div class="chat-input-area">
+                        <textarea 
+                            id="message" 
+                            class="chat-input" 
+                            placeholder="Ketik pesan di sini..."
+                            rows="3"
+                        ></textarea>
+                        <button class="btn btn-primary" onclick="sendChat()">
+                            <span>Kirim</span>
+                            <span class="btn-icon">→</span>
+                        </button>
+                    </div>
+
+                    <div class="audio-section">
+                        <label for="tts-player" class="audio-label">Audio Response</label>
+                        <audio id="tts-player" class="audio-player" controls></audio>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dashboard Tab -->
+            <div id="dashboard" class="tab-content" style="display:none;">
+                <div class="dashboard-container">
+                    <!-- Status Section -->
+                    <section class="dashboard-section">
+                        <div class="section-header">
+                            <h2 class="section-title">📈 Status Log</h2>
+                            <p class="section-subtitle">Auto-Update setiap 1 detik</p>
+                        </div>
+                        <div class="status-log-wrapper">
+                            <ul id="status-log" class="status-log"></ul>
+                        </div>
+                    </section>
+
+                    <!-- Command Section -->
+                    <section class="dashboard-section">
+                        <div class="section-header">
+                            <h2 class="section-title">⚙️ Kontrol</h2>
+                            <p class="section-subtitle">Kirim perintah ke sistem</p>
+                        </div>
+                        
+                        <div class="command-form">
+                            <div class="form-group">
+                                <label for="name-input" class="form-label">Nama Penerima</label>
+                                <input 
+                                    id="name-input" 
+                                    class="form-input" 
+                                    type="text"
+                                    placeholder="Masukkan nama..."
+                                >
+                            </div>
+
+                            <div class="button-grid">
+                                <button class="btn btn-primary" onclick="sendCommand('name')">
+                                    Buka Box
+                                </button>
+                                <button class="btn btn-danger" onclick="sendCommand('close_box')">
+                                    Tutup Box
+                                </button>
+                                <button class="btn btn-secondary" onclick="sendCommand('ask_name')">
+                                    Ask Name
+                                </button>
+                                <button class="btn btn-secondary" onclick="sendCommand('invalid_name')">
+                                    Invalid Name
+                                </button>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="main.js"></script>
+</body>
+</html>
+
