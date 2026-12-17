@@ -85,15 +85,15 @@ ESP32-C3 menerima data, melakukan validasi frame menggunakan **MAGIC + LENGTH + 
               │                                 │
        ┌──────▼──────┐                   ┌──────▼──────┐
        │  ESP32-CAM  │                   │  ESP32-C3   │
-       │  AI Thinker │                   │  Controller  │
-       │   OV2640    │                   │              │
+       │  AI Thinker │                   │  Controller │
+       │   OV2640    │                   │             │
        └──────┬──────┘                   └──────┬──────┘
               │                                 │
               │ UART 460800                     │ SPI
               │                                 │
               └────────────►──────────────┐     │
-                       JPEG DATA           │     │
-                                           ▼     ▼
+                       JPEG DATA          │     │
+                                          ▼     ▼
                                       ┌─────────────┐
                                       │ TFT ST7735  │
                                       │ 320 × 240*  │
@@ -125,7 +125,7 @@ ESP32-C3 menerima data, melakukan validasi frame menggunakan **MAGIC + LENGTH + 
 │  │ Packet Frame ├──── UART ───►│ Checksum     │         │
 │  │              │   460800     │      │       │         │
 │  └──────────────┘              │      ▼       │         │
-│                                │ JPEG Decoder  │         │
+│                                │ JPEG Decoder │         │
 │                                │      │       │         │
 │                                │      ▼       │         │
 │                                │ TFT ST7735   │         │
