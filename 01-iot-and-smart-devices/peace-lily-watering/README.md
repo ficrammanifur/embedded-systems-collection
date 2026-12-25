@@ -8,7 +8,14 @@ Sistem pertanian otomatis berbasis **ESP32 DevKit V1** dengan monitoring multi-s
 
 - [Fitur Utama](#-fitur-utama)
 - [Arsitektur Sistem](#-arsitektur-sistem)
+- [Power System Architecture](#-power-system-architecture)
 - [Power Distribution](#-power-distribution)
+- [Battery Charging System](#-battery-charging-system)
+- [5V Power Distribution](#-5v-power-distribution)
+- [Fan Power Configuration](#-fan-power-configuration)
+- [Sensor & I2C Voltage Protection](#-sensor--i2c-voltage-protection)
+- [Common Ground Configuration](#-common-ground-configuration)
+- [Electrical Safety Checklist](#-electrical-safety-checklist)
 - [Hardware & Wiring](#-hardware--wiring)
 - [Library yang Dibutuhkan](#-library-yang-dibutuhkan)
 - [Cara Setup](#-cara-setup)
@@ -20,6 +27,7 @@ Sistem pertanian otomatis berbasis **ESP32 DevKit V1** dengan monitoring multi-s
 - [Kontrol via CMD (curl)](#-kontrol-via-cmd-curl)
 - [Batasan Sistem](#-batasan-sistem)
 - [Troubleshooting](#-troubleshooting)
+- [Updated System Specifications](#-updated-system-specifications)
 
 ---
 
@@ -47,22 +55,22 @@ Sistem pertanian otomatis berbasis **ESP32 DevKit V1** dengan monitoring multi-s
 
 ```mermaid
 graph LR
-    subgraph SENSORS["SENSORS"]
+    subgraph SENSORS["🔬 SENSORS"]
         BH1750["BH1750<br/>Lux<br/>I2C 0x23"]
         SOIL["Soil Moisture<br/>ADC 34"]
         WATER["Water Level<br/>ADC 35"]
         DHT["DHT22<br/>Temp + Humidity<br/>GPIO 4"]
     end
 
-    subgraph ESP["ESP32 DevKit V1"]
+    subgraph ESP["🧠 ESP32 DevKit V1"]
         MCU["ESP32<br/>Main Controller"]
     end
 
-    subgraph LCD["DISPLAY"]
+    subgraph LCD["🖥 DISPLAY"]
         LCD16["LCD 16x2 I2C<br/>0x27"]
     end
 
-    subgraph ACT["ACTUATORS"]
+    subgraph ACT["⚙️ ACTUATORS"]
         LED["LED Strip<br/>PWM GPIO25"]
         R_LED["Relay LED<br/>GPIO 16"]
         R_P1["Relay Pump 1<br/>GPIO 27"]
@@ -70,7 +78,7 @@ graph LR
         R_FAN["Relay Fan<br/>GPIO 17"]
     end
 
-    subgraph NET["NETWORK"]
+    subgraph NET["🌐 NETWORK"]
         TG["Telegram Bot<br/>@Bergarden_bot"]
     end
 
@@ -114,51 +122,86 @@ flowchart TD
 
 ---
 
-## 🔋 Power Distribution
+## 🔋 Power System Architecture
 
-Sistem menggunakan **power hybrid**: baterai 3S1P sebagai sumber utama, USB-C untuk charging. Kipas DC 12V langsung dari jalur baterai (via BMS), sedangkan ESP32, relay, pompa, dan LED strip mendapat 5V dari step-down.
+Sistem menggunakan baterai lithium-ion **3S1P (3 × 18650)** sebagai sumber daya utama. Tegangan baterai didistribusikan ke kipas DC melalui jalur baterai dan ke komponen elektronik melalui DC-DC step-down.
+
+### Spesifikasi Power System
+
+| Komponen | Spesifikasi | Fungsi |
+|---|---|---|
+| Battery Pack | 3S1P 18650 | Sumber daya utama |
+| BMS | 3S 20A | Proteksi baterai |
+| USB-C Module | 5V Input → 12V Boost | Sumber tegangan untuk rangkaian charging |
+| Battery Charger | 12.6V CC/CV, 3S Li-ion | Pengisian baterai |
+| DC-DC Step-Down | 9–12.6V → 5V | Distribusi daya elektronik |
+| Main Switch | ON/OFF | Memutus distribusi daya utama |
+| Capacitor | 100µF / 25V | Stabilisasi rail 5V |
+
+### Battery Voltage Reference
+
+| Kondisi | Tegangan Pack |
+|---|---:|
+| Fully Charged | 12.6V |
+| Nominal | 11.1V |
+| Tegangan Rendah | Bergantung pada spesifikasi sel dan batas proteksi BMS |
+
+> **Important:** Baterai 3S menggunakan profil pengisian lithium-ion CC/CV dengan tegangan akhir 12.6V. Jangan menghubungkan output modul boost 12V secara langsung ke baterai atau terminal charging BMS tanpa rangkaian charger CC/CV yang sesuai.
+
+---
+
+## 🔌 Power Distribution
 
 ### Diagram Distribusi Daya
 
 ```mermaid
 flowchart TD
-    USBC["USB-C 5V<br/>Input Charging"]
-    CHARGER["Charger CC/CV<br/>12.6V Output<br/>(untuk baterai 3S)"]
-    BMS["BMS 3S 20A<br/>Proteksi Baterai"]
-    BATT["Battery 3S1P<br/>3× 18650<br/>~11.1V nominal"]
-    SW["Main Switch<br/>ON/OFF"]
+    USB["USB-C 5V Input"]
+    BOOST["DC-DC Boost 5V to 12V"]
+    CHARGER["3S Li-ion Charger<br/>CC/CV 12.6V"]
+    BMS["BMS 3S 20A"]
+    BATTERY["Battery Pack 3S1P<br/>3 × 18650"]
 
-    USBC -->|5V| CHARGER
-    CHARGER -->|12.6V<br/>charge port| BMS
-    BMS <-->|B+/B-/B1/B2| BATT
-    BMS -->|P+/P- discharge| SW
+    USB --> BOOST
+    BOOST -->|"12V Input"| CHARGER
+    CHARGER -->|"12.6V CC/CV"| BMS
+    BMS <-->|"Cell Connections"| BATTERY
 
-    SW -->|12V Baterai| FAN["DC Fan 12V<br/>0.25A"]
-    SW -->|12V Baterai| STEPDOWN["⬇ DC-DC Step-Down<br/>12V → 5V / 3A"]
-    STEPDOWN --> CAP["Kapasitor<br/>100µF/25V<br/>(paralel 5V-GND)"]
-    CAP --> RAIL5["5V Power Rail"]
+    BATTERY --> BMS
+    BMS -->|"Protected Discharge Output"| SWITCH["Main ON/OFF Switch"]
 
-    RAIL5 --> ESP32["ESP32<br/>VIN/5V"]
-    RAIL5 --> RELAY["Relay 4ch<br/>VCC 5V"]
-    RAIL5 --> LED["LED Strip 5V<br/>via relay + MOSFET"]
-    RAIL5 --> PUMP1["Mini Pump 1 5V<br/>via relay"]
-    RAIL5 --> PUMP2["Mini Pump 2 5V<br/>via relay"]
+    SWITCH --> FAN["DC Fan 12V<br/>via Relay"]
+    SWITCH --> BUCK["DC-DC Step-Down<br/>5V Output"]
 
-    ESP32 -->|3.3V internal| SENSORS["DHT22 / Soil /<br/>Water / BH1750"]
-    ESP32 -->|3.3V| LCD["LCD 16x2 I2C"]
+    BUCK --> CAP["100µF / 25V<br/>Parallel 5V-GND"]
+    CAP --> RAIL["5V Power Distribution"]
 
-    style BATT fill:#e74c3c,color:#fff
+    RAIL --> ESP["ESP32 DevKit V1"]
+    RAIL --> RELAY["4-Channel Relay Module"]
+    RAIL --> LED["5V LED Strip"]
+    RAIL --> P1["5V Pump 1"]
+    RAIL --> P2["5V Pump 2"]
+    RAIL --> LCD["LCD 16x2"]
+
+    ESP -->|"3.3V"| SENSOR["DHT22 / Soil / Water / BH1750"]
+
+    style BATTERY fill:#e74c3c,color:#fff
     style BMS fill:#f39c12,color:#fff
-    style STEPDOWN fill:#3498db,color:#fff
-    style RAIL5 fill:#1abc9c,color:#fff
-    style ESP32 fill:#4a90e2,color:#fff
+    style BUCK fill:#3498db,color:#fff
+    style RAIL fill:#1abc9c,color:#fff
 ```
+
+**Catatan:**
+- Diagram menunjukkan arsitektur fungsional, bukan pinout universal BMS.
+- Sambungan BMS harus mengikuti label terminal dan datasheet modul yang digunakan.
+- Main switch ditempatkan pada jalur keluaran baterai yang telah diproteksi BMS, sebelum distribusi ke beban.
+- Jalur charging sebaiknya tetap terhubung sesuai desain charging BMS dan tidak diasumsikan terputus oleh main switch.
 
 ### Cara Membaca Diagram
 
 | Jalur | Fungsi |
 |-------|--------|
-| **USB-C → Charger → BMS → Baterai** | Jalur pengisian baterai (charging) |
+| **USB-C → Boost → Charger → BMS → Baterai** | Jalur pengisian baterai (charging) |
 | **Baterai → BMS → Switch → Distribusi** | Jalur pemakaian (discharge) |
 | **Baterai 12V → Kipas DC** | Kipas langsung dari baterai via relay |
 | **Baterai → Step-Down 5V → Rail 5V** | ESP32, relay, pompa, LED strip |
@@ -166,19 +209,194 @@ flowchart TD
 
 > **Catatan**: Kapasitor 100µF/25V dipasang **paralel** antara jalur 5V dan GND (bukan seri). Polaritas kapasitor elektrolit harus benar.
 
-### Spesifikasi Modul
+---
 
-| Komponen | Spesifikasi | Keterangan |
-|----------|-------------|------------|
-| **Baterai** | 3S1P 18650 | ~11.1V nominal, 12.6V penuh |
-| **BMS** | 3S 20A | Proteksi over-charge/discharge |
-| **Charger** | CC/CV 12.6V | Wajib profil lithium 3S |
-| **Boost USB-C** | 5V → 12V | Input 5V, output 12V |
-| **Step-Down** | 12V → 5V 3A | Untuk ESP32 + relay + pompa + LED |
-| **Kapasitor** | 100µF/25V | Paralel di rail 5V |
-| **Switch** | Main ON/OFF | Di jalur baterai sebelum distribusi |
+## 🔋 Battery Charging System
 
-> ⚠️ **Penting**: Modul boost 12V **tidak otomatis** menjadi charger baterai 3S. Harus ada rangkaian charger **CC/CV 12.6V** yang sesuai. Jangan hubungkan output boost langsung ke terminal BMS tanpa memastikan spesifikasi.
+### Charging Architecture
+
+```mermaid
+flowchart LR
+    A["USB-C 5V"] --> B["Boost Converter"]
+    B --> C["12V Input"]
+    C --> D["3S CC/CV Charger"]
+    D --> E["12.6V Output"]
+    E --> F["BMS Charging Port"]
+    F --> G["3S1P Battery"]
+```
+
+### Charging Requirements
+
+1. Gunakan charger khusus baterai lithium-ion 3S.
+2. Tegangan akhir charging harus 12.6V.
+3. Charger harus memiliki pengaturan arus CC dan tegangan CV.
+4. Pastikan modul boost mampu menyediakan tegangan dan arus input yang diperlukan charger.
+5. Pastikan BMS mendukung konfigurasi charging dan arus yang digunakan.
+
+> ⚠️ Modul boost biasa hanya menaikkan tegangan. Modul tersebut bukan pengganti charger CC/CV.
+
+### BMS Connection
+
+Pada umumnya, BMS 3S memiliki koneksi:
+
+| Terminal | Fungsi |
+|---|---|
+| B- | Negatif sel pertama |
+| B1 | Titik tengah sel pertama dan kedua |
+| B2 | Titik tengah sel kedua dan ketiga |
+| B+ | Positif sel ketiga |
+| P- | Jalur negatif keluaran beban |
+| P+ | Jalur positif keluaran beban, jika menggunakan common-port |
+| C- | Jalur negatif charging, jika menggunakan separate-port |
+
+**Perhatian:** Konfigurasi terminal berbeda antarprodusen. Jangan menggunakan tabel ini sebagai instruksi penyambungan tanpa memeriksa label dan datasheet BMS aktual. Beberapa modul menggunakan common-port, sedangkan lainnya menggunakan separate-port.
+
+---
+
+## ⚡ 5V Power Distribution
+
+### Rekomendasi Kapasitas Step-Down
+
+Dokumentasi awal menggunakan step-down 5V 3A. Namun, estimasi beban sistem dapat melampaui kapasitas tersebut.
+
+| Komponen | Estimasi Arus |
+|---|---:|
+| ESP32 DevKit V1 | ~500mA |
+| Relay Module 4CH | ~280mA |
+| LED Strip | Hingga ~2A |
+| Pump 1 | ~200–500mA |
+| Pump 2 | ~200–500mA |
+| LCD 16x2 | Bergantung modul |
+
+Estimasi tersebut merupakan perkiraan awal, bukan hasil pengukuran aktual. Arus startup pompa dan kebutuhan arus LED perlu diperhitungkan.
+
+**Rekomendasi:**
+- Evaluasi penggunaan step-down **5V 5A**.
+- Pastikan converter memiliki pendinginan yang memadai.
+- Ukur arus total ketika beban aktif.
+- Hindari mengoperasikan seluruh beban apabila arus melampaui kemampuan converter.
+
+### Capacitor Installation
+
+Kapasitor elektrolit 100µF / 25V dipasang secara paralel pada rail 5V.
+
+```text
+       +5V RAIL
+           |
+           +-------- (+) 100µF
+           |             |
+           |           (-)
+           |             |
+           +-------------+---- GND
+```
+
+Perhatikan polaritas kapasitor:
+- Terminal positif menuju 5V.
+- Terminal negatif menuju GND.
+
+Kapasitor membantu meredam perubahan tegangan sesaat, tetapi tidak menggantikan kebutuhan power supply dengan kapasitas arus yang cukup.
+
+---
+
+## 🌀 Fan Power Configuration
+
+Kipas menggunakan DC fan 12V dengan arus nominal 0.25A.
+
+Konfigurasi awal menggunakan jalur baterai melalui BMS dan relay.
+
+```mermaid
+flowchart LR
+    BAT["Battery 3S1P"]
+    BMS["BMS Protection"]
+    SW["Main Switch"]
+    RELAY["Relay Fan"]
+    FAN["DC Fan 12V"]
+
+    BAT --> BMS
+    BMS --> SW
+    SW --> RELAY
+    RELAY --> FAN
+```
+
+Tegangan baterai 3S berubah mengikuti kondisi pengisian dan pemakaian. Oleh karena itu, kipas dapat menerima tegangan sekitar **9–12.6V** sesuai kondisi baterai dan batas proteksi sistem.
+
+**Rekomendasi:**
+- Periksa rentang tegangan input kipas.
+- Jika kipas membutuhkan tegangan stabil 12V, gunakan regulator DC-DC 12V yang sesuai.
+- Pastikan kontak relay mampu menangani arus kerja dan arus awal kipas.
+
+---
+
+## 🛡 Sensor & I2C Voltage Protection
+
+ESP32 DevKit V1 menggunakan logika GPIO **3.3V**. GPIO ESP32 tidak boleh menerima sinyal 5V secara langsung.
+
+### Sensor Power
+
+| Komponen | Pin ESP32 | Supply |
+|---|---|---|
+| DHT22 DATA | GPIO 4 | 3.3V logic |
+| Soil Moisture AO | GPIO 34 | Maksimum 3.3V |
+| Water Level AO | GPIO 35 | Maksimum 3.3V |
+| BH1750 SDA | GPIO 21 | I2C 3.3V |
+| BH1750 SCL | GPIO 22 | I2C 3.3V |
+| LCD SDA | GPIO 21 | I2C 3.3V logic |
+| LCD SCL | GPIO 22 | I2C 3.3V logic |
+
+### LCD I2C Protection
+
+LCD I2C backpack sering menggunakan pull-up SDA dan SCL yang mengikuti tegangan VCC modul.
+
+Jika LCD diberi supply 5V dan jalur I2C tertarik ke 5V, GPIO ESP32 berisiko mengalami kerusakan.
+
+Gunakan salah satu konfigurasi berikut:
+
+1. Gunakan **level shifter I2C bidirectional** antara ESP32 dan LCD.
+2. Pastikan pull-up SDA/SCL LCD menggunakan 3.3V dan rangkaian kompatibel dengan level logika ESP32.
+
+> ❌ Jangan menghubungkan sinyal I2C 5V langsung ke ESP32.
+
+### Analog Sensor Protection
+
+Pastikan output analog soil moisture dan water level tidak melebihi batas tegangan ADC ESP32.
+
+Jika sensor diberi supply 5V, periksa tegangan maksimum output AO sebelum dihubungkan ke GPIO 34 dan GPIO 35. Gunakan pembagi tegangan atau rangkaian proteksi apabila diperlukan.
+
+---
+
+## 🌍 Common Ground Configuration
+
+Seluruh rangkaian kontrol harus memiliki referensi ground yang sesuai.
+
+```mermaid
+flowchart TD
+    GND["Common GND"]
+    GND --> ESP["ESP32 GND"]
+    GND --> SENSOR["Sensor GND"]
+    GND --> RELAY["Relay Module GND"]
+    GND --> MOS["MOSFET GND"]
+    GND --> BUCK["Step-Down GND"]
+    GND --> LOAD["5V Load GND"]
+```
+
+Pastikan jalur ground memiliki ukuran kabel yang sesuai arus beban. Sebaiknya gunakan distribusi ground yang baik untuk mengurangi gangguan akibat arus pompa dan LED.
+
+---
+
+## ✅ Electrical Safety Checklist
+
+- [ ] Charger memiliki profil CC/CV 12.6V khusus lithium-ion 3S.
+- [ ] BMS sesuai dengan konfigurasi baterai 3S1P.
+- [ ] Rating arus discharge sel 18650 mencukupi beban sistem.
+- [ ] Terminal BMS sudah diidentifikasi berdasarkan datasheet.
+- [ ] Main switch dipasang pada jalur keluaran baterai terproteksi.
+- [ ] Step-down mampu memenuhi arus beban aktual.
+- [ ] Kipas memiliki rentang tegangan input yang sesuai.
+- [ ] Relay memiliki rating DC yang memadai untuk pompa dan kipas.
+- [ ] GPIO ESP32 terlindungi dari sinyal 5V.
+- [ ] Tegangan analog sensor tidak melebihi batas ADC.
+- [ ] Polaritas kapasitor sudah benar.
+- [ ] Seluruh koneksi power dan ground diperiksa sebelum sistem dinyalakan.
 
 ---
 
@@ -203,55 +421,84 @@ flowchart TD
 | BMS 3S 20A | 1 | Proteksi baterai |
 | Charger CC/CV 12.6V | 1 | Untuk charging baterai |
 | USB-C Boost 5V→12V | 1 | Sumber input charging |
-| Step-Down 12V→5V 3A | 1 | Rail 5V |
+| Step-Down 12V→5V | 1 | Rail 5V (rekomendasi 5A) |
 | Kapasitor 100µF/25V | 1 | Paralel di rail 5V |
 | Switch ON/OFF | 1 | Main switch |
 
 ### Diagram Wiring Sensor & LCD
 
 ```mermaid
-flowchart TB
-    ESP["ESP32"]
-    V33["3.3V"]
-    GND["Common GND"]
+graph LR
+    ESP["🧠 ESP32"]
 
-    ESP --> V33
-    ESP --> GND
+    subgraph SENSORS["🔬 Sensors (3.3V)"]
+        DHT["DHT22<br/>DATA"]
+        SOIL["Soil<br/>AO"]
+        WATER["Water<br/>AO"]
+        BH1750["BH1750<br/>SDA/SCL"]
+    end
 
-    V33 --> DHT["DHT22"]
-    V33 --> SOIL["Soil Moisture"]
-    V33 --> WATER["Water Level"]
-    V33 --> BH["BH1750 / GY-302"]
+    subgraph I2C["📡 I2C Bus"]
+        BUS_SDA["SDA<br/>GPIO 21"]
+        BUS_SCL["SCL<br/>GPIO 22"]
+    end
 
-    DHT -->|"DATA GPIO4"| ESP
-    SOIL -->|"AO GPIO34"| ESP
-    WATER -->|"AO GPIO35"| ESP
+    subgraph LCD["🖥 Display (5V)"]
+        LCD16["LCD 16x2<br/>I2C 0x27"]
+    end
 
-    ESP -->|"GPIO21 SDA"| I2C["I2C Bus"]
-    ESP -->|"GPIO22 SCL"| I2C
-    I2C --> BH
-    I2C --> LCD["LCD 16x2 I2C<br/>Address 0x27"]
+    DHT -->|GPIO 4| ESP
+    SOIL -->|GPIO 34| ESP
+    WATER -->|GPIO 35| ESP
+    BH1750 --> BUS_SDA
+    BH1750 --> BUS_SCL
+    BUS_SDA --> ESP
+    BUS_SCL --> ESP
+    LCD16 --> BUS_SDA
+    LCD16 --> BUS_SCL
+
+    style ESP fill:#4a90e2,color:#fff
+    style BH1750 fill:#f5a623,color:#fff
+    style LCD16 fill:#27ae60,color:#fff
 ```
 
 ### Diagram Wiring Aktuator & Relay
 
 ```mermaid
-flowchart TB
-    ESP["ESP32"]
-    R["Relay Module 4 Channel"]
-    
-    ESP -->|"GPIO 16"| R1["IN1 - Relay LED"]
-    ESP -->|"GPIO 27"| R2["IN2 - Relay Pump 1"]
-    ESP -->|"GPIO 26"| R3["IN3 - Relay Pump 2"]
-    ESP -->|"GPIO 17"| R4["IN4 - Relay Fan"]
+graph LR
+    ESP["🧠 ESP32"]
 
-    R1 -->|"Switch 5V"| LEDP["LED Strip 5V"]
-    ESP -->|"GPIO 25 PWM"| MOS["MOSFET Driver"]
-    MOS --> LEDP
+    subgraph RELAY["🔌 Relay 4-Channel"]
+        R_LED["Relay LED<br/>IN1 GPIO 16"]
+        R_P1["Relay Pump1<br/>IN2 GPIO 27"]
+        R_P2["Relay Pump2<br/>IN3 GPIO 26"]
+        R_FAN["Relay Fan<br/>IN4 GPIO 17"]
+    end
 
-    R2 --> P1["Mini Pump 1"]
-    R3 --> P2["Mini Pump 2"]
-    R4 --> FAN["DC Fan 12V"]
+    subgraph ACT["⚙️ Actuators"]
+        LED["💡 LED Strip 5V<br/>via MOSFET"]
+        P1["💦 Pump 1 5V"]
+        P2["💦 Pump 2 5V"]
+        FAN["🌀 Fan 12V"]
+    end
+
+    MOSFET["⚡ MOSFET Driver<br/>PWM GPIO 25"]
+
+    ESP -->|GPIO 16| R_LED
+    ESP -->|GPIO 27| R_P1
+    ESP -->|GPIO 26| R_P2
+    ESP -->|GPIO 17| R_FAN
+    ESP -->|GPIO 25 PWM| MOSFET
+
+    R_LED -->|5V supply| LED
+    MOSFET -->|PWM| LED
+    R_P1 -->|5V supply| P1
+    R_P2 -->|5V supply| P2
+    R_FAN -->|12V battery| FAN
+
+    style ESP fill:#4a90e2,color:#fff
+    style MOSFET fill:#e67e22,color:#fff
+    style FAN fill:#3498db,color:#fff
 ```
 
 ### Tabel Wiring ESP32 — Sensor & LCD
@@ -263,8 +510,8 @@ flowchart TB
 | **Water Level AO** | GPIO 35 | 3.3V |
 | **BH1750 SDA** | GPIO 21 | 3.3V |
 | **BH1750 SCL** | GPIO 22 | 3.3V |
-| **LCD SDA** | GPIO 21 | 5V (backpack) |
-| **LCD SCL** | GPIO 22 | 5V (backpack) |
+| **LCD SDA** | GPIO 21 | 3.3V (via level shifter) |
+| **LCD SCL** | GPIO 22 | 3.3V (via level shifter) |
 | **LCD Address** | 0x27 | - |
 
 ### Tabel Wiring ESP32 — Aktuator
@@ -281,7 +528,8 @@ flowchart TB
 
 | Dari | Ke | Tegangan |
 |------|-----|----------|
-| USB-C | Charger CC/CV | 5V |
+| USB-C | Boost 5V→12V | 5V |
+| Boost | Charger CC/CV | 12V |
 | Charger CC/CV | BMS charging port | 12.6V |
 | Battery 3S1P | BMS B+/B-/B1/B2 | 3S |
 | BMS P+/P- | Main switch | 9–12.6V |
@@ -293,7 +541,6 @@ flowchart TB
 | Rail 5V | LED strip via relay | 5V |
 | Rail 5V | Pompa 1 + Pompa 2 via relay | 5V |
 | ESP32 3.3V | DHT22, Soil, Water, BH1750 | 3.3V |
-| ESP32 3.3V | LCD I2C (VCC) | 3.3V atau 5V* |
 
 ### Polaritas Relay
 
@@ -428,7 +675,7 @@ flowchart TD
     WF --> LOCK
     NF --> LOCK
 
-    LOCK[POWER LOCK<br/>- P1 & P2 tidak barengan<br/>- Pompa ON → Fan OFF<br/>- LED bebas]
+    LOCK[⚡ POWER LOCK<br/>- P1 & P2 tidak barengan<br/>- Pompa ON → Fan OFF<br/>- LED bebas]
 
     LOCK --> APPLY[Apply ke relay]
 
@@ -442,7 +689,7 @@ flowchart TD
 flowchart TD
     MAN([autoMode = false]) --> CMD[User kirim perintah<br/>Telegram: /fan_on, /pump1_on, dll]
     CMD --> FLAG[Set manual override flag]
-    FLAG --> LOCK[POWER LOCK tetap berlaku]
+    FLAG --> LOCK[⚡ POWER LOCK tetap berlaku]
     LOCK --> APPLY[Apply ke relay]
     APPLY --> WAIT[Menunggu perintah berikut]
     WAIT --> RESET{User kirim /auto?}
@@ -555,27 +802,27 @@ flowchart TD
     START([Mulai]) --> INIT[Inisialisasi ESP32<br/>WiFi + Sensor + LCD]
     INIT --> LOOP[Loop Utama]
 
-    LOOP --> READ[Baca Sensor<br/>Soil, Water, DHT, BH1750]
-    READ --> CALC[Hitung nilai<br/>Soil %, Water %, lux]
-    CALC --> MODE{autoMode?}
+    LOOP --> READ[🔬 Baca Sensor<br/>Soil, Water, DHT, BH1750]
+    READ --> CALC[📊 Hitung nilai<br/>Soil %, Water %, lux]
+    CALC --> MODE{🎛 autoMode?}
 
-    MODE -->|AUTO| EVAL[Evaluasi threshold]
-    MODE -->|MANUAL| OVERRIDE[Manual override<br/>dari Telegram]
+    MODE -->|AUTO| EVAL[⚙️ Evaluasi threshold]
+    MODE -->|MANUAL| OVERRIDE[📱 Manual override<br/>dari Telegram]
 
-    EVAL --> LOCK[Power Lock<br/>Pompa/Fan]
+    EVAL --> LOCK[⚡ Power Lock<br/>Pompa/Fan]
     OVERRIDE --> LOCK
 
-    LOCK --> ACTUATE[Aktuasi Relay<br/>+ PWM LED]
+    LOCK --> ACTUATE[🔌 Aktuasi Relay<br/>+ PWM LED]
 
-    ACTUATE --> DISPLAY[Update LCD<br/>+ Fade LED]
-    DISPLAY --> COMM{Telegram?}
+    ACTUATE --> DISPLAY[🖥 Update LCD<br/>+ Fade LED]
+    DISPLAY --> COMM{📡 Telegram?}
 
-    COMM -->|Ada pesan| PROC[Proses perintah]
+    COMM -->|Ada pesan| PROC[📱 Proses perintah]
     COMM -->|Tidak ada| NEXT
 
     PROC --> NEXT{Cek interval<br/>berikutnya}
     NEXT -->|Loop| LOOP
-    NEXT -->|Push status| PUSH[Push status<br/>tiap 30s]
+    NEXT -->|Push status| PUSH[📤 Push status<br/>tiap 30s]
     PUSH --> LOOP
 
     style START fill:#2ecc71,color:#fff
@@ -589,10 +836,10 @@ flowchart TD
 flowchart TD
     START([Loop]) --> READ{BH1750<br/>sensor aktif?}
 
-    READ -->|Ya| MEASURE[Baca BH1750<br/>Ukur lux]
-    READ -->|Tidak| SKIP[Skip<br/>LED manual]
+    READ -->|Ya| MEASURE[📏 Baca BH1750<br/>Ukur lux]
+    READ -->|Tidak| SKIP[⏭ Skip<br/>LED manual]
 
-    MEASURE --> CALC[Hitung target<br/>brightness 0-255]
+    MEASURE --> CALC[🧮 Hitung target<br/>brightness 0-255]
 
     CALC --> MAP{Lux range?}
     MAP -->|≤ 50| B100[Set 100% = 255]
@@ -613,8 +860,8 @@ flowchart TD
     B0 --> FADE
     B00 --> FADE
 
-    FADE[Fade PWM<br/>step 5 per 30ms] --> GPIO[GPIO 25<br/>MOSFET]
-    GPIO --> LED[LED Strip<br/>brightness update]
+    FADE[📉 Fade PWM<br/>step 5 per 30ms] --> GPIO[⚡ GPIO 25<br/>MOSFET]
+    GPIO --> LED[💡 LED Strip<br/>brightness update]
 
     SKIP --> END([Loop End])
     LED --> END
@@ -627,12 +874,12 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    USBC["USB-C<br/>5V Input"] --> CHARGER["Charger<br/>CC/CV 12.6V"]
-    CHARGER -->|Charge| BMS["BMS 3S 20A<br/>+ Charge protection"]
-    BMS -->|B+/B-| BATT["Baterai 3S1P<br/>3× 18650"]
+    USBC["🔌 USB-C<br/>5V Input"] --> CHARGER["⚡ Charger<br/>CC/CV 12.6V"]
+    CHARGER -->|Charge| BMS["🛡 BMS 3S 20A<br/>+ Charge protection"]
+    BMS -->|B+/B-| BATT["🔋 Baterai 3S1P<br/>3× 18650"]
     BATT -->|Discharge| BMS
-    BMS -->|P+/P-| SW["Switch"]
-    SW --> LOAD["Load<br/>Fan 12V + Step-down"]
+    BMS -->|P+/P-| SW["⏻ Switch"]
+    SW --> LOAD["⚙️ Load<br/>Fan 12V + Step-down"]
 
     style USBC fill:#3498db,color:#fff
     style CHARGER fill:#f39c12,color:#fff
@@ -923,12 +1170,36 @@ ledcWrite(0, brightness);
 3. Solusi: kurangi LED brightness, atau ganti step-down ke **5V 5A**
 4. Kapasitor 100µF/25V membantu meredam spike
 
+### Baterai tidak mengisi / charger panas
+
+**Cek**:
+1. Pastikan charger **CC/CV 12.6V** (bukan boost biasa)
+2. Cek arus charging tidak melebihi spesifikasi sel 18650
+3. Cek polaritas koneksi ke BMS
+4. Pastikan BMS mendukung charging (common-port / separate-port sesuai datasheet)
+5. Jangan hubungkan boost 12V langsung ke baterai tanpa charger CC/CV
+
 ---
 
-## 📊 Statistik Sistem
+## 📊 Updated System Specifications
 
-| Metrik | Nilai |
-|--------|-------|
+| Parameter | Konfigurasi |
+|---|---|
+| Main Controller | ESP32 DevKit V1 |
+| Battery | 3S1P 18650 |
+| Battery Nominal Voltage | 11.1V |
+| Battery Full Voltage | 12.6V |
+| Battery Protection | BMS 3S 20A |
+| Charging | 3S CC/CV 12.6V |
+| USB-C Input | 5V |
+| Boost Converter | 5V to 12V |
+| Main Switch | Battery discharge path |
+| Fan Supply | Protected battery output |
+| Main Logic Supply | 5V DC-DC Step-Down |
+| Recommended Step-Down | **5V 5A**, subject to load measurement |
+| Capacitor | 100µF / 25V |
+| Sensor Logic | 3.3V |
+| I2C Bus | GPIO 21 / GPIO 22 |
 | Sensor | 4 (BH1750, Soil, Water, DHT22) |
 | Relay | 4 (LED Supply, Pump1, Pump2, Fan) |
 | LCD | 1 (16x2 I2C) |
@@ -940,11 +1211,6 @@ ledcWrite(0, brightness);
 | Interval Telegram push | 30000 ms |
 | Interval WiFi check | 10000 ms |
 | Timeout pompa (auto) | 30000 ms |
-| Sumber daya utama | Baterai 3S1P (~11.1V) |
-| Sumber charging | USB-C 5V → charger CC/CV 12.6V |
-| Rail 12V | Baterai → BMS → switch → fan |
-| Rail 5V | Step-down 12V→5V 3A |
-| Rail 3.3V | ESP32 internal |
 
 ---
 
@@ -969,6 +1235,14 @@ ledcWrite(0, brightness);
 - [ ] Kamera ESP32-CAM
 - [ ] Battery voltage monitoring (ADC)
 - [ ] Deep sleep mode hemat baterai
+- [ ] Level shifter I2C untuk LCD (proteksi GPIO)
+- [ ] Regulator 12V terpisah untuk kipas (stabil)
+
+---
+
+**Revision Note**
+
+Dokumentasi ini memperjelas kebutuhan kelistrikan dan proteksi sistem Smart Farm. Nilai arus, kemampuan converter, dan susunan terminal BMS harus diverifikasi melalui pengukuran serta datasheet komponen aktual sebelum implementasi akhir.
 
 ---
 
