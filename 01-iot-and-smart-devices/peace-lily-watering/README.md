@@ -1,6 +1,6 @@
 # 🌱 SMART FARM — ESP32 Automated Farming System
 
-Sistem pertanian otomatis berbasis **ESP32 DevKit V1** dengan monitoring multi-sensor, kontrol relay via **Telegram Bot**, mode **offline fallback**, **power management**, dan **sistem daya hybrid baterai 3S1P + USB-C**.
+Sistem pertanian otomatis berbasis **ESP32 DevKit V1** dengan monitoring multi-sensor, kontrol relay via **Telegram Bot**, **Fuzzy Irrigation (Mamdani + Centroid)**, mode **offline fallback**, **power management**, dan **sistem daya hybrid baterai 3S1P + USB-C**.
 
 ---
 
@@ -20,6 +20,7 @@ Sistem pertanian otomatis berbasis **ESP32 DevKit V1** dengan monitoring multi-s
 - [Library yang Dibutuhkan](#-library-yang-dibutuhkan)
 - [Cara Setup](#-cara-setup)
 - [Cara Kerja Sistem](#-cara-kerja-sistem)
+- [Fuzzy Irrigation](#-fuzzy-irrigation)
 - [State Machine WiFi](#-state-machine-wifi)
 - [Power Management](#-power-management)
 - [Flowchart Kontrol](#-flowchart-kontrol)
@@ -31,25 +32,26 @@ Sistem pertanian otomatis berbasis **ESP32 DevKit V1** dengan monitoring multi-s
 
 ---
 
-## ✨ Fitur Utama
+## Fitur Utama
 
 | Fitur | Deskripsi |
 |-------|-----------|
-| 🌡 **Multi-Sensor** | BH1750 (lux), Soil Moisture, Water Level, DHT22 (suhu + kelembaban) |
-| 💡 **Auto Lighting** | LED strip PWM menyesuaikan intensitas cahaya ruangan |
-| 🖥 **LCD 16x2 I2C** | Menampilkan status WiFi + status relay real-time |
-| 📱 **Telegram Bot** | Monitoring + kontrol relay dari jarak jauh |
-| 🌐 **Hybrid WiFi** | Jalan terus tanpa internet, auto-AP saat offline |
-| ⚡ **Power Management** | Pompa tidak boleh barengan, Pompa > Fan, LED bebas |
-| 🔋 **Hybrid Power** | Baterai 3S1P + USB-C charging, auto-switch |
-| 🔄 **Sensor On/Off** | BH1750 bisa diaktifkan/nonaktifkan via Telegram |
-| 🖥 **LCD Backlight Control** | Otomatis via BH1750 atau manual via Telegram |
-| ⏱ **Pump Timeout** | Pompa auto-off setelah 30 detik (proteksi) |
-| 🔁 **Auto-Recovery** | Reconnect WiFi otomatis tiap 60 detik |
+| Multi-Sensor | BH1750 (lux), Soil Moisture, Water Level, DHT22 (suhu + kelembaban) |
+| Fuzzy Irrigation | Mamdani + Centroid, input Soil + Temp, output 0–100% |
+| Auto Lighting | LED strip PWM menyesuaikan intensitas cahaya ruangan |
+| LCD 16x2 I2C | Menampilkan status WiFi + status relay real-time |
+| Telegram Bot | Monitoring + kontrol relay dari jarak jauh |
+| Hybrid WiFi | Jalan terus tanpa internet, auto-AP saat offline |
+| Power Management | Pompa tidak boleh barengan, Pompa > Fan, LED bebas |
+| Hybrid Power | Baterai 3S1P + USB-C charging, auto-switch |
+| Sensor On/Off | BH1750 bisa diaktifkan/nonaktifkan via Telegram |
+| LCD Backlight Control | Otomatis via BH1750 atau manual via Telegram |
+| Pump Timeout + Cooldown | Pompa auto-off 30 detik, cooldown 60 detik |
+| Auto-Recovery | Reconnect WiFi otomatis tiap 60 detik |
 
 ---
 
-## 🏗 Arsitektur Sistem
+## Arsitektur Sistem
 
 ### Diagram Blok Sistem
 
@@ -108,21 +110,23 @@ flowchart TD
     LUX --> SOIL[3. Read Soil<br/>ADC 34]
     SOIL --> WATER[4. Read Water<br/>ADC 35]
     WATER --> DHT[5. Read DHT22<br/>tiap 2 detik]
-    DHT --> FADE[6. Brightness Fade<br/>smooth PWM]
-    FADE --> LCD[7. Update LCD<br/>WiFi + relay]
-    LCD --> BL[8. Backlight Check<br/>auto via BH1750]
-    BL --> AUTO[9. autoControl<br/>relay logic + power lock]
-    AUTO --> POLL[10. Telegram Poll<br/>jika ONLINE]
-    POLL --> PUSH[11. Telegram Push<br/>tiap 30 detik]
+    DHT --> FUZZY[6. Update Fuzzy<br/>Mamdani + Centroid]
+    FUZZY --> FADE[7. Brightness Fade<br/>smooth PWM]
+    FADE --> LCD[8. Update LCD<br/>WiFi + relay]
+    LCD --> BL[9. Backlight Check<br/>auto via BH1750]
+    BL --> AUTO[10. autoControl<br/>relay logic + power lock]
+    AUTO --> POLL[11. Telegram Poll<br/>jika ONLINE]
+    POLL --> PUSH[12. Telegram Push<br/>tiap 30 detik]
     PUSH --> END([Loop End])
 
     style START fill:#2ecc71,color:#fff
     style END fill:#e74c3c,color:#fff
+    style FUZZY fill:#9b59b6,color:#fff
 ```
 
 ---
 
-## 🔋 Power System Architecture
+## Power System Architecture
 
 Sistem menggunakan baterai lithium-ion **3S1P (3 × 18650)** sebagai sumber daya utama. Tegangan baterai didistribusikan ke kipas DC melalui jalur baterai dan ke komponen elektronik melalui DC-DC step-down.
 
@@ -150,7 +154,7 @@ Sistem menggunakan baterai lithium-ion **3S1P (3 × 18650)** sebagai sumber daya
 
 ---
 
-## 🔌 Power Distribution
+## Power Distribution
 
 ### Diagram Distribusi Daya
 
@@ -160,7 +164,7 @@ flowchart TD
     BOOST["DC-DC Boost 5V to 12V"]
     CHARGER["3S Li-ion Charger<br/>CC/CV 12.6V"]
     BMS["BMS 3S 20A"]
-    BATTERY["Battery Pack 3S1P<br/>3 × 18650"]
+    BATTERY["Battery Pack 3S1P<br/>3 x 18650"]
 
     USB --> BOOST
     BOOST -->|"12V Input"| CHARGER
@@ -173,7 +177,7 @@ flowchart TD
     SWITCH --> FAN["DC Fan 12V<br/>via Relay"]
     SWITCH --> BUCK["DC-DC Step-Down<br/>5V Output"]
 
-    BUCK --> CAP["100µF / 25V<br/>Parallel 5V-GND"]
+    BUCK --> CAP["100uF / 25V<br/>Parallel 5V-GND"]
     CAP --> RAIL["5V Power Distribution"]
 
     RAIL --> ESP["ESP32 DevKit V1"]
@@ -201,17 +205,17 @@ flowchart TD
 
 | Jalur | Fungsi |
 |-------|--------|
-| **USB-C → Boost → Charger → BMS → Baterai** | Jalur pengisian baterai (charging) |
-| **Baterai → BMS → Switch → Distribusi** | Jalur pemakaian (discharge) |
-| **Baterai 12V → Kipas DC** | Kipas langsung dari baterai via relay |
-| **Baterai → Step-Down 5V → Rail 5V** | ESP32, relay, pompa, LED strip |
-| **ESP32 → 3.3V → Sensor** | DHT22, Soil, Water, BH1750 |
+| USB-C → Boost → Charger → BMS → Baterai | Jalur pengisian baterai (charging) |
+| Baterai → BMS → Switch → Distribusi | Jalur pemakaian (discharge) |
+| Baterai 12V → Kipas DC | Kipas langsung dari baterai via relay |
+| Baterai → Step-Down 5V → Rail 5V | ESP32, relay, pompa, LED strip |
+| ESP32 → 3.3V → Sensor | DHT22, Soil, Water, BH1750 |
 
 > **Catatan**: Kapasitor 100µF/25V dipasang **paralel** antara jalur 5V dan GND (bukan seri). Polaritas kapasitor elektrolit harus benar.
 
 ---
 
-## 🔋 Battery Charging System
+## Battery Charging System
 
 ### Charging Architecture
 
@@ -233,7 +237,7 @@ flowchart LR
 4. Pastikan modul boost mampu menyediakan tegangan dan arus input yang diperlukan charger.
 5. Pastikan BMS mendukung konfigurasi charging dan arus yang digunakan.
 
-> ⚠️ Modul boost biasa hanya menaikkan tegangan. Modul tersebut bukan pengganti charger CC/CV.
+> Modul boost biasa hanya menaikkan tegangan. Modul tersebut bukan pengganti charger CC/CV.
 
 ### BMS Connection
 
@@ -253,7 +257,7 @@ Pada umumnya, BMS 3S memiliki koneksi:
 
 ---
 
-## ⚡ 5V Power Distribution
+## 5V Power Distribution
 
 ### Rekomendasi Kapasitas Step-Down
 
@@ -293,7 +297,7 @@ Kapasitor elektrolit **100µF / 25V** dipasang secara **paralel** pada output DC
            │                                  │
            │         ┌──────────────┐         │
            ├─────────┤ (+)          │         │
-           │         │  100µF / 25V │         │
+           │         │  100uF / 25V │         │
            │         │ (-)          ├─────────┘
            │         └──────────────┘
            │
@@ -325,7 +329,7 @@ Kapasitor elektrolit **100µF / 25V** dipasang secara **paralel** pada output DC
 - Membantu mengurangi gangguan tegangan ketika beban berubah.
 - Menjadi kapasitor penyangga pada rail distribusi 5V.
 
-> ⚠️ **Important:** Kapasitor bukan pengganti power supply dengan kapasitas arus yang memadai. Pastikan DC-DC Step-Down mampu menyuplai seluruh beban sistem. Jangan memasang kapasitor dengan polaritas terbalik.
+> **Important:** Kapasitor bukan pengganti power supply dengan kapasitas arus yang memadai. Pastikan DC-DC Step-Down mampu menyuplai seluruh beban sistem. Jangan memasang kapasitor dengan polaritas terbalik.
 
 ### MOSFET IRFZ44N — LED PWM Driver
 
@@ -390,7 +394,7 @@ Dengan sisi tulisan komponen menghadap ke arah kita dan kaki mengarah ke bawah:
 
 ---
 
-## 🌀 Fan Power Configuration
+## Fan Power Configuration
 
 Kipas menggunakan DC fan 12V dengan arus nominal 0.25A.
 
@@ -419,7 +423,7 @@ Tegangan baterai 3S berubah mengikuti kondisi pengisian dan pemakaian. Oleh kare
 
 ---
 
-## 🛡 Sensor & I2C Voltage Protection
+## Sensor & I2C Voltage Protection
 
 ESP32 DevKit V1 menggunakan logika GPIO **3.3V**. GPIO ESP32 tidak boleh menerima sinyal 5V secara langsung.
 
@@ -446,7 +450,7 @@ Gunakan salah satu konfigurasi berikut:
 1. Gunakan **level shifter I2C bidirectional** antara ESP32 dan LCD.
 2. Pastikan pull-up SDA/SCL LCD menggunakan 3.3V dan rangkaian kompatibel dengan level logika ESP32.
 
-> ❌ Jangan menghubungkan sinyal I2C 5V langsung ke ESP32.
+> Jangan menghubungkan sinyal I2C 5V langsung ke ESP32.
 
 ### Analog Sensor Protection
 
@@ -456,7 +460,7 @@ Jika sensor diberi supply 5V, periksa tegangan maksimum output AO sebelum dihubu
 
 ---
 
-## 🌍 Common Ground Configuration
+## Common Ground Configuration
 
 Seluruh rangkaian kontrol harus memiliki referensi ground yang sesuai.
 
@@ -475,7 +479,7 @@ Pastikan jalur ground memiliki ukuran kabel yang sesuai arus beban. Sebaiknya gu
 
 ---
 
-## ✅ Electrical Safety Checklist
+## Electrical Safety Checklist
 
 - [ ] Charger memiliki profil CC/CV 12.6V khusus lithium-ion 3S.
 - [ ] BMS sesuai dengan konfigurasi baterai 3S1P.
@@ -492,7 +496,7 @@ Pastikan jalur ground memiliki ukuran kabel yang sesuai arus beban. Sebaiknya gu
 
 ---
 
-## 🔌 Hardware & Wiring
+## Hardware & Wiring
 
 ### Daftar Komponen
 
@@ -505,7 +509,7 @@ Pastikan jalur ground memiliki ukuran kabel yang sesuai arus beban. Sebaiknya gu
 | DHT22 | 1 | Suhu + kelembaban |
 | LCD 16x2 I2C | 1 | Alamat 0x27 |
 | Modul Relay 4-channel | 1 | Active LOW (default) |
-| MOSFET Module | 1 | Untuk PWM LED strip |
+| MOSFET Module | 1 | IRFZ44N untuk PWM LED strip |
 | LED Strip | 1 | 5V |
 | Pompa 1 + Pompa 2 | 2 | 5V, relay-controlled |
 | Fan DC | 1 | 12V, relay-controlled |
@@ -574,7 +578,7 @@ graph LR
         FAN["Fan 12V"]
     end
 
-    MOSFET["MOSFET Driver<br/>PWM GPIO 25"]
+    MOSFET["MOSFET IRFZ44N<br/>PWM GPIO 25"]
 
     ESP -->|GPIO 16| R_LED
     ESP -->|GPIO 27| R_P1
@@ -647,20 +651,20 @@ Jika modul relay Anda **Active HIGH**, tukar keduanya di kode.
 
 ---
 
-## 📚 Library yang Dibutuhkan
+## Library yang Dibutuhkan
 
 Install via **Arduino IDE → Library Manager**:
 
 | Library | Author | Fungsi |
 |---------|--------|--------|
-| **WiFiManager** | tzapu | 配网 (WiFi provisioning) |
+| **WiFiManager** | tzapu | konfigurasi jaringan (WiFi provisioning) |
 | **UniversalTelegramBot** | Brian Lough | Telegram Bot |
 | **ArduinoJson** | Benoit Blanchon | JSON parser |
 | **BH1750** | Christopher Laws | Sensor cahaya |
 | **LiquidCrystal I2C** | Frank de Brabander | LCD I2C |
 | **DHT sensor library** | Adafruit | DHT22 |
 
-> ❌ **Tidak perlu** library `Ping.h` — deteksi internet pakai DNS resolve (`WiFi.hostByName`).
+> Tidak perlu library `Ping.h` — deteksi internet pakai DNS resolve (`WiFi.hostByName`).
 
 ### Board Setting
 
@@ -671,7 +675,7 @@ Install via **Arduino IDE → Library Manager**:
 
 ---
 
-## 🚀 Cara Setup
+## Cara Setup
 
 ### 1. Upload Kode
 
@@ -703,7 +707,7 @@ Buka file `.ino` di Arduino IDE, pilih board **ESP32 Dev Module**, klik **Upload
 
 ---
 
-## ⚙️ Cara Kerja Sistem
+## Cara Kerja Sistem
 
 ### A. Pembacaan Sensor
 
@@ -745,18 +749,17 @@ Transisi menggunakan **fade halus** (step 5 per 30 ms) agar tidak "jeglek".
 
 ```mermaid
 flowchart TD
-    AUTO([autoMode = true]) --> READ[Read sensor:<br/>Soil, Water, Temp]
-    READ --> EVAL[Evaluasi threshold]
+    AUTO([autoMode = true]) --> FUZZY[Fuzzy Irrigation<br/>Soil + Temp → Demand]
 
-    EVAL --> P1{Soil KERING?}
+    FUZZY --> P1{Demand >= 40%?}
     P1 -->|Ya| W1[Pump1 WANTED = ON]
     P1 -->|Tidak| N1[Pump1 WANTED = OFF]
 
-    EVAL --> P2{Water RENDAH?}
+    AUTO --> P2{Water RENDAH?}
     P2 -->|Ya| W2[Pump2 WANTED = ON]
     P2 -->|Tidak| N2[Pump2 WANTED = OFF]
 
-    EVAL --> F{Fan suhu > 30°C?}
+    AUTO --> F{Fan suhu > 30C?}
     F -->|Ya| WF[Fan WANTED = ON]
     F -->|Tidak| NF[Fan WANTED = OFF]
 
@@ -767,12 +770,13 @@ flowchart TD
     WF --> LOCK
     NF --> LOCK
 
-    LOCK[POWER LOCK<br/>- P1 & P2 tidak barengan<br/>- Pompa ON → Fan OFF<br/>- LED bebas]
+    LOCK[POWER LOCK<br/>- P1 & P2 tidak barengan<br/>- Pompa ON → Fan OFF<br/>- Cooldown 60s after timeout<br/>- LED bebas]
 
     LOCK --> APPLY[Apply ke relay]
 
     style LOCK fill:#e74c3c,color:#fff
     style APPLY fill:#2ecc71,color:#fff
+    style FUZZY fill:#9b59b6,color:#fff
 ```
 
 ### E. Logika Manual Control
@@ -794,7 +798,134 @@ flowchart TD
 
 ---
 
-## 🌐 State Machine WiFi
+## Fuzzy Irrigation
+
+Sistem irigasi menggunakan **Fuzzy Mamdani** dengan defuzzifikasi **Centroid** untuk menentukan kebutuhan irigasi (0–100%). Fuzzy hanya menentukan *seberapa besar kebutuhan penyiraman*; durasi dan pengaman pompa tetap diatur oleh sistem.
+
+### Metode
+
+| Komponen | Metode |
+|---|---|
+| Inference | Mamdani |
+| AND operator | Minimum |
+| Aggregation | Maximum |
+| Defuzzification | Centroid (numerik 0–100) |
+| Output step | 1.0 |
+
+### Membership Function — Input
+
+**Soil Moisture (%)**
+
+| Membership | Rentang | Tipe |
+|---|---|---|
+| Dry | 0–40% | Trapesium (0, 0, 25, 40) |
+| Normal | 25–75% | Segitiga (25, 50, 75) |
+| Wet | 60–100% | Trapesium (60, 80, 100, 100) |
+
+**Temperature (°C)**
+
+| Membership | Rentang | Tipe |
+|---|---|---|
+| Cold | 0–24°C | Trapesium (0, 0, 18, 24) |
+| Normal | 20–34°C | Segitiga (20, 27, 34) |
+| Hot | 30–45°C | Trapesium (30, 35, 45, 45) |
+
+### Membership Function — Output
+
+**Irrigation Demand (%)**
+
+| Membership | Nilai Representatif | Tipe |
+|---|---|---|
+| OFF | 0 | Trapesium (0, 0, 5, 15) |
+| LOW | 25 | Segitiga (10, 25, 40) |
+| MEDIUM | 50 | Segitiga (35, 50, 65) |
+| HIGH | 75 | Segitiga (60, 75, 90) |
+| VERY HIGH | 100 | Trapesium (85, 95, 100, 100) |
+
+### Fuzzy Rule Base (9 Aturan)
+
+| Soil \ Temp | Cold | Normal | Hot |
+|---|---|---|---|
+| **Dry** | MEDIUM | HIGH | VERY HIGH |
+| **Normal** | OFF | LOW | MEDIUM |
+| **Wet** | OFF | OFF | OFF |
+
+Intinya: kelembapan tanah menjadi faktor utama. Suhu meningkatkan kebutuhan irigasi ketika tanah mulai kering, tetapi tanah yang sudah basah tidak memicu penyiraman.
+
+### Threshold & Cooldown
+
+| Parameter | Nilai | Keterangan |
+|---|---|---|
+| `IRRIGATION_START_THRESHOLD` | 40% | Pump 1 aktif jika demand ≥ 40% |
+| `PUMP_TIMEOUT` | 30 detik | Pump 1 auto-off setelah 30s aktif |
+| `PUMP_COOLDOWN` | 60 detik | Pump 1 tidak bisa aktif lagi setelah timeout |
+
+**Penting:** Cooldown mencegah pompa langsung menyala lagi ketika tanah masih kering setelah satu siklus penyiraman selesai.
+
+### Fuzzy Flowchart
+
+```mermaid
+flowchart TD
+    START([Loop]) --> READ[Read Soil + Temp]
+    READ --> FUZZ[Fuzzification<br/>Soil: Dry/Normal/Wet<br/>Temp: Cold/Normal/Hot]
+    FUZZ --> RULE[Rule Evaluation<br/>9 rules, AND = min]
+    RULE --> AGG[Aggregation<br/>MAX across rules]
+    AGG --> DEFUZZ[Defuzzification<br/>Centroid 0-100]
+    DEFUZZ --> DEMAND[Irrigation Demand %]
+
+    DEMAND --> THRESH{Demand >= 40%?}
+    THRESH -->|Ya| ACTIVE[Pump1 WANTED = ON]
+    THRESH -->|Tidak| INACTIVE[Pump1 WANTED = OFF]
+
+    ACTIVE --> COOL{Cooldown active?}
+    COOL -->|Ya| WAIT[Wait cooldown]
+    COOL -->|Tidak| TIMEOUT{Timeout 30s?}
+    TIMEOUT -->|Ya| OFF[Pump1 OFF + start cooldown]
+    TIMEOUT -->|Tidak| ON[Pump1 ON]
+
+    INACTIVE --> OFF2[Pump1 OFF]
+    WAIT --> OFF2
+
+    style FUZZ fill:#9b59b6,color:#fff
+    style DEFUZZ fill:#9b59b6,color:#fff
+    style ON fill:#2ecc71,color:#fff
+    style OFF fill:#e74c3c,color:#fff
+```
+
+### Test Skenario Fuzzy
+
+| Soil | Temp | Expected Demand | Expected Pump |
+|---|---|---|---|
+| 15% | 22°C | ~50% (MEDIUM) | ON |
+| 15% | 35°C | ~70% (HIGH) | ON |
+| 45% | 27°C | ~30% (LOW) | OFF |
+| 45% | 35°C | ~40% (MEDIUM) | ON |
+| 85% | 35°C | ~0% (OFF) | OFF |
+
+> Nilai aktual adalah hasil centroid, mungkin tidak persis sama dengan tabel. Yang penting **urutan relatif** benar.
+
+### Serial Monitor Output
+
+Setiap 2 detik akan print:
+
+```
+========== FUZZY IRRIGATION ==========
+Soil Moisture     : 25.5 %
+Temperature       : 31.2 C
+Irrigation Demand : 65.3 %
+Pump 1 Decision   : IRRIGATION REQUIRED
+======================================
+```
+
+### Perintah Telegram Fuzzy
+
+| Perintah | Fungsi |
+|---|---|
+| `/fuzzy` | Lihat hasil fuzzy: demand, threshold, cooldown |
+
+---
+
+## State Machine WiFi
 
 ```mermaid
 stateDiagram-v2
@@ -835,24 +966,24 @@ stateDiagram-v2
 
 | State | LCD Baris 1 | Telegram | Sensor + Relay | Retry |
 |-------|-------------|----------|----------------|-------|
-| `ONLINE` | IP address | ✅ Aktif | ✅ Jalan | - |
-| `NO_INTERNET` | `WiFi: NO INET` | ❌ OFF | ✅ Jalan | Cek tiap 10s |
-| `AP_MODE` | `AP:SmartFarm-AP` | ❌ OFF | ✅ Jalan | Coba router tiap 60s |
-| `CONNECTING` | `WiFi Connecting` | ❌ OFF | ✅ Jalan | - |
+| `ONLINE` | IP address | Aktif | Jalan | - |
+| `NO_INTERNET` | `WiFi: NO INET` | OFF | Jalan | Cek tiap 10s |
+| `AP_MODE` | `AP:SmartFarm-AP` | OFF | Jalan | Coba router tiap 60s |
+| `CONNECTING` | `WiFi Connecting` | OFF | Jalan | - |
 
 **Kunci**: Apapun state WiFi, **logic sensor & relay tetap jalan**. Telegram hanya untuk monitoring/kontrol manual saat online.
 
 ---
 
-## ⚡ Power Management
+## Power Management
 
 Aturan power lock untuk mencegah beban listrik berlebih:
 
 | Kondisi | Pump 1 | Pump 2 | Fan | LED Strip |
 |---------|--------|--------|-----|-----------|
 | Normal | OFF | OFF | Bebas | Bebas |
-| Pump 1 ON | **ON** | **OFF** ⚠️ | **OFF** ⚠️ | Bebas |
-| Pump 2 ON | **OFF** ⚠️ | **ON** | **OFF** ⚠️ | Bebas |
+| Pump 1 ON | **ON** | **OFF** | **OFF** | Bebas |
+| Pump 2 ON | **OFF** | **ON** | **OFF** | Bebas |
 | Fan ON | Bebas | Bebas | ON | Bebas |
 
 ### Diagram Power Lock
@@ -878,14 +1009,14 @@ flowchart TD
 
 ### Penjelasan
 
-- ❌ **Pompa 1 + Pompa 2 tidak boleh barengan** — yang lebih lama running diprioritaskan
-- ❌ **Pompa (1 atau 2) + Fan tidak boleh barengan** — pompa diprioritaskan, fan dipaksa OFF
-- ✅ **LED Strip selalu bebas** — boleh ON barengan dengan apapun
-- ⚠️ **Tanda `LOCKED`** di Telegram menunjukkan relay yang dipaksa OFF
+- Pompa 1 + Pompa 2 tidak boleh barengan — yang lebih lama running diprioritaskan
+- Pompa (1 atau 2) + Fan tidak boleh barengan — pompa diprioritaskan, fan dipaksa OFF
+- LED Strip selalu bebas — boleh ON barengan dengan apapun
+- Tanda `LOCKED` di Telegram menunjukkan relay yang dipaksa OFF
 
 ---
 
-## 📊 Flowchart Kontrol
+## Flowchart Kontrol
 
 ### Flowchart Utama (Sistem Kontrol)
 
@@ -896,9 +1027,10 @@ flowchart TD
 
     LOOP --> READ[Baca Sensor<br/>Soil, Water, DHT, BH1750]
     READ --> CALC[Hitung nilai<br/>Soil %, Water %, lux]
-    CALC --> MODE{autoMode?}
+    CALC --> FUZZY[Update Fuzzy<br/>Mamdani + Centroid]
+    FUZZY --> MODE{autoMode?}
 
-    MODE -->|AUTO| EVAL[Evaluasi threshold]
+    MODE -->|AUTO| EVAL[Evaluasi threshold<br/>+ fuzzy demand]
     MODE -->|MANUAL| OVERRIDE[Manual override<br/>dari Telegram]
 
     EVAL --> LOCK[Power Lock<br/>Pompa/Fan]
@@ -920,6 +1052,7 @@ flowchart TD
     style START fill:#2ecc71,color:#fff
     style LOCK fill:#e74c3c,color:#fff
     style ACTUATE fill:#3498db,color:#fff
+    style FUZZY fill:#9b59b6,color:#fff
 ```
 
 ### Flowchart Pengendalian LED Otomatis
@@ -966,9 +1099,9 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    USBC["🔌 USB-C<br/>5V Input"] --> CHARGER["Charger<br/>CC/CV 12.6V"]
+    USBC["USB-C<br/>5V Input"] --> CHARGER["Charger<br/>CC/CV 12.6V"]
     CHARGER -->|Charge| BMS["BMS 3S 20A<br/>+ Charge protection"]
-    BMS -->|B+/B-| BATT["Baterai 3S1P<br/>3× 18650"]
+    BMS -->|B+/B-| BATT["Baterai 3S1P<br/>3 x 18650"]
     BATT -->|Discharge| BMS
     BMS -->|P+/P-| SW["Switch"]
     SW --> LOAD["Load<br/>Fan 12V + Step-down"]
@@ -981,14 +1114,15 @@ flowchart LR
 
 ---
 
-## 📱 Daftar Perintah Telegram
+## Daftar Perintah Telegram
 
 ### Perintah Status
 
 | Perintah | Fungsi |
 |----------|--------|
-| `/status` | Lihat semua data sensor + status relay |
-| `/debug` | Debug lengkap (WiFi, sensor, flag manual) |
+| `/status` | Lihat semua data sensor + status relay + fuzzy |
+| `/debug` | Debug lengkap (WiFi, sensor, flag manual, fuzzy) |
+| `/fuzzy` | Lihat hasil fuzzy: demand, threshold, cooldown |
 | `/gpio` | Level GPIO relay saat ini |
 | `/sensor_status` | Status BH1750 (hardware + enabled) |
 | `/help` | Bantuan |
@@ -1003,7 +1137,7 @@ flowchart LR
 
 | Perintah | Fungsi | Efek Power Lock |
 |----------|--------|-----------------|
-| `/fan_on` | Fan ON | Jika pompa ON, fan dipaksa OFF |
+| `/fan_on` | Fan ON | Jika pompa ON, fan dipaksa OFF; manual menang → pompa OFF |
 | `/fan_off` | Fan OFF | - |
 | `/pump1_on` | Pump1 ON | Pump2 + Fan dipaksa OFF |
 | `/pump1_off` | Pump1 OFF | - |
@@ -1043,7 +1177,7 @@ flowchart LR
 
 ---
 
-## 💻 Kontrol via CMD (curl)
+## Kontrol via CMD (curl)
 
 ### Format Dasar
 
@@ -1057,6 +1191,7 @@ curl -s -X POST "https://api.telegram.org/bot9056996576:AAF29c5psSq-pXx8NhOkMThE
 curl -s -X POST "https://api.telegram.org/bot9056996576:AAF29c5psSq-pXx8NhOkMThEhkjXvBvg7aA/sendMessage" -d "chat_id=6915327822&text=/status"
 curl -s -X POST "https://api.telegram.org/bot9056996576:AAF29c5psSq-pXx8NhOkMThEhkjXvBvg7aA/sendMessage" -d "chat_id=6915327822&text=/fan_on"
 curl -s -X POST "https://api.telegram.org/bot9056996576:AAF29c5psSq-pXx8NhOkMThEhkjXvBvg7aA/sendMessage" -d "chat_id=6915327822&text=/pump1_on"
+curl -s -X POST "https://api.telegram.org/bot9056996576:AAF29c5psSq-pXx8NhOkMThEhkjXvBvg7aA/sendMessage" -d "chat_id=6915327822&text=/fuzzy"
 curl -s -X POST "https://api.telegram.org/bot9056996576:AAF29c5psSq-pXx8NhOkMThEhkjXvBvg7aA/sendMessage" -d "chat_id=6915327822&text=/led_set%2050"
 ```
 
@@ -1088,6 +1223,7 @@ echo.
 farm.bat status
 farm.bat fan_on
 farm.bat pump1_on
+farm.bat fuzzy
 farm.bat led_set 50
 farm.bat sensor_off
 farm.bat relaytest
@@ -1095,32 +1231,48 @@ farm.bat relaytest
 
 ### Tips
 
-- ✅ Lihat **balasan bot** di **aplikasi Telegram**, bukan di CMD
-- ✅ Spasi di CMD harus **`%20`** untuk `/led_set 50` → `/led_set%2050`
-- ✅ Cek bot online: `curl -s "https://api.telegram.org/botTOKEN/getMe"`
-- ❌ Jangan pakai `"..."` sebagai singkatan — harus URL lengkap
+- Lihat **balasan bot** di **aplikasi Telegram**, bukan di CMD
+- Spasi di CMD harus **`%20`** untuk `/led_set 50` → `/led_set%2050`
+- Cek bot online: `curl -s "https://api.telegram.org/botTOKEN/getMe"`
+- Jangan pakai `"..."` sebagai singkatan — harus URL lengkap
 
 ---
 
-## ⚠️ Batasan Sistem
+## Batasan Sistem
 
 ### 1. Sensor & Aktuator
 
 | Batasan | Nilai | Alasan |
 |---------|-------|--------|
-| **Pompa barengan** | ❌ Dilarang | Power management |
-| **Pompa + Fan barengan** | ❌ Dilarang | Power management |
-| **Fan + LED** | ✅ Boleh | Tidak dibatasi |
-| **Pompa + LED** | ✅ Boleh | Tidak dibatasi |
-| **Pump timeout (auto)** | 30 detik | Proteksi pompa kering |
-| **Pump timeout (manual)** | ∞ | User control penuh |
-| **Soil threshold kering** | 2.30 V | Kalibrasi |
-| **Soil threshold basah** | 1.60 V | Kalibrasi |
-| **Water threshold rendah** | 20% | Kalibrasi |
-| **Water threshold penuh** | 80% | Kalibrasi |
-| **Suhu fan ON** | > 30°C | Threshold |
+| Pompa barengan | Dilarang | Power management |
+| Pompa + Fan barengan | Dilarang | Power management |
+| Fan + LED | Boleh | Tidak dibatasi |
+| Pompa + LED | Boleh | Tidak dibatasi |
+| Pump timeout (auto) | 30 detik | Proteksi pompa kering |
+| Pump cooldown | 60 detik | Cegah siklus terlalu cepat |
+| Pump timeout (manual) | ∞ | User control penuh |
+| Soil threshold kering | 2.30 V | Kalibrasi |
+| Soil threshold basah | 1.60 V | Kalibrasi |
+| Water threshold rendah | 20% | Kalibrasi |
+| Water threshold penuh | 80% | Kalibrasi |
+| Suhu fan ON | > 30°C | Threshold |
 
-### 2. WiFi & Network
+### 2. Fuzzy
+
+| Batasan | Nilai |
+|---------|-------|
+| Method | Mamdani |
+| AND operator | Minimum |
+| Aggregation | Maximum |
+| Defuzzification | Centroid (numerik 0–100) |
+| Output step | 1.0 |
+| Start threshold | 40% |
+| Rule base | 9 rules (3×3) |
+| Input Soil | Dry / Normal / Wet |
+| Input Temp | Cold / Normal / Hot |
+| Output | OFF / LOW / MEDIUM / HIGH / VERY HIGH |
+
+### 3. WiFi & Network
 
 | Batasan | Nilai |
 |---------|-------|
@@ -1131,7 +1283,7 @@ farm.bat relaytest
 | AP password | `12345678` |
 | WiFiManager portal timeout | 180 detik |
 
-### 3. Telegram
+### 4. Telegram
 
 | Batasan | Nilai |
 |---------|-------|
@@ -1141,48 +1293,49 @@ farm.bat relaytest
 | Bot token | Harus valid (jangan bocor) |
 | Internet wajib | Ya (untuk Telegram) |
 
-### 4. LCD & Backlight
+### 5. LCD & Backlight
 
 | Batasan | Nilai |
 |---------|-------|
 | Backlight auto (BH1750) | Lux < 50 ON, > 200 OFF |
-| Backlight PWM / redup | ❌ Tidak support (ON/OFF only) |
+| Backlight PWM / redup | Tidak support (ON/OFF only) |
 | LCD baris 2 | `P1:X P2:X F:X` |
 | Backlight manual override | Tetap jalan meski BH1750 mati |
 
-### 5. Sensor BH1750
+### 6. Sensor BH1750
 
 | Batasan | Nilai |
 |---------|-------|
 | Alamat I2C | 0x23 (default) / 0x5C (ADDR=VCC) |
 | Mode | Continuous high-res |
-| Bisa dimatikan | ✅ Via `/sensor_off` |
-| Fallback jika tidak ada | ✅ LED manual, backlight default ON |
+| Bisa dimatikan | Via `/sensor_off` |
+| Fallback jika tidak ada | LED manual, backlight default ON |
 
-### 6. Sistem Keseluruhan
+### 7. Sistem Keseluruhan
 
 | Batasan | Nilai |
 |---------|-------|
 | Jumlah LCD | 1 (I2C 0x27) |
 | Client Telegram | 1 (hanya ALLOWED_CHAT_ID) |
-| OTA update | ❌ Tidak support |
-| Log ke SD card | ❌ Tidak support |
+| OTA update | Tidak support |
+| Log ke SD card | Tidak support |
 | Data logging | Hanya via Telegram push |
 | Reset WiFi | Hapus kredensial via WiFiManager |
 
-### 7. Hal yang Tidak Bisa Dilakukan
+### 8. Hal yang Tidak Bisa Dilakukan
 
-- ❌ Kontrol relay **tanpa internet** (kecuali auto mode tetap jalan)
-- ❌ Lihat status **tanpa Telegram** saat offline (kecuali via Serial Monitor)
-- ❌ Update OTA
-- ❌ Simpan log ke SD card
-- ❌ Kontrol backlight LCD secara PWM (hanya ON/OFF)
-- ❌ Kontrol relay selain 4 channel
-- ❌ Ganti threshold sensor via Telegram (harus edit kode)
+- Kontrol relay **tanpa internet** (kecuali auto mode tetap jalan)
+- Lihat status **tanpa Telegram** saat offline (kecuali via Serial Monitor)
+- Update OTA
+- Simpan log ke SD card
+- Kontrol backlight LCD secara PWM (hanya ON/OFF)
+- Kontrol relay selain 4 channel
+- Ganti threshold sensor via Telegram (harus edit kode)
+- Ganti membership function fuzzy via Telegram (harus edit kode)
 
 ---
 
-## 🔧 Troubleshooting
+## Troubleshooting
 
 ### LCD menampilkan `BH1750 ERROR`
 
@@ -1193,7 +1346,7 @@ farm.bat relaytest
 2. Cek VCC sensor = 3.3V
 3. Cek alamat I2C dengan I2C Scanner
 4. Coba alamat 0x5C jika ADDR terhubung ke VCC
-5. **Atau** — abaikan, sistem tetap jalan tanpa BH1750
+5. Atau abaikan, sistem tetap jalan tanpa BH1750
 
 ### Relay tidak "klik"
 
@@ -1211,10 +1364,12 @@ farm.bat relaytest
 ### Pompa tidak mau ON meski sensor menunjukkan kering
 
 **Cek**:
-1. `/status` → lihat `⚠️LOCKED`
-2. `/gpio` → cek level GPIO
-3. Pastikan `/auto` sudah dikirim (tidak manual mode)
-4. Cek timeout 30 detik
+1. `/fuzzy` → lihat apakah demand ≥ 40%
+2. `/status` → lihat `LOCKED`
+3. `/gpio` → cek level GPIO
+4. Pastikan `/auto` sudah dikirim (tidak manual mode)
+5. Cek cooldown 60 detik (jika baru saja timeout)
+6. Cek timeout 30 detik
 
 ### Telegram bot tidak membalas
 
@@ -1271,9 +1426,18 @@ ledcWrite(0, brightness);
 4. Pastikan BMS mendukung charging (common-port / separate-port sesuai datasheet)
 5. Jangan hubungkan boost 12V langsung ke baterai tanpa charger CC/CV
 
+### Fuzzy demand tinggi tapi pompa tidak nyala
+
+**Cek**:
+1. `/fuzzy` → pastikan `Active: YES` (demand ≥ 40%)
+2. `/status` → lihat apakah `PUMP1: OFF LOCKED`
+3. Cek cooldown — jika baru timeout, tunggu 60 detik
+4. Cek `autoMode` — jika manual, kirim `/auto`
+5. Cek power lock — jika Pump2 atau Fan sedang aktif, Pump1 bisa ter-lock
+
 ---
 
-## 📊 Updated System Specifications
+## Updated System Specifications
 
 | Parameter | Konfigurasi |
 |---|---|
@@ -1303,19 +1467,25 @@ ledcWrite(0, brightness);
 | Interval Telegram push | 30000 ms |
 | Interval WiFi check | 10000 ms |
 | Timeout pompa (auto) | 30000 ms |
+| Cooldown pompa | 60000 ms |
+| Fuzzy method | Mamdani + Centroid |
+| Fuzzy start threshold | 40% |
+| Fuzzy rule base | 9 rules (3×3) |
+| Fuzzy output step | 1.0 |
 
 ---
 
-## 📄 Lisensi & Kredit
+## Lisensi & Kredit
 
 - **Board**: ESP32 DevKit V1
 - **Framework**: Arduino ESP32 Core v3.x
 - **Bot**: [@Bergarden_bot](https://t.me/Bergarden_bot)
 - **Power System**: Baterai 3S1P + USB-C charging + BMS 20A
+- **Fuzzy**: Mamdani + Centroid (native C++, tanpa library tambahan)
 
 ---
 
-## 🚀 Roadmap
+## Roadmap
 
 - [ ] OTA update via Arduino OTA
 - [ ] Log ke SD card
@@ -1329,6 +1499,9 @@ ledcWrite(0, brightness);
 - [ ] Deep sleep mode hemat baterai
 - [ ] Level shifter I2C untuk LCD (proteksi GPIO)
 - [ ] Regulator 12V terpisah untuk kipas (stabil)
+- [ ] Kalibrasi membership function berdasarkan respons aktual
+- [ ] Fuzzy Fan (suhu + kelembaban)
+- [ ] Adaptive fuzzy berdasarkan jenis tanaman
 
 ---
 
