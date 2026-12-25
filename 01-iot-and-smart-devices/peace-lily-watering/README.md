@@ -210,38 +210,27 @@ flowchart TD
 ### Diagram Wiring Sensor & LCD
 
 ```mermaid
-graph LR
+flowchart TB
     ESP["ESP32"]
+    V33["3.3V"]
+    GND["Common GND"]
 
-    subgraph SENSORS["Sensors (3.3V)"]
-        DHT["DHT22<br/>DATA"]
-        SOIL["Soil<br/>AO"]
-        WATER["Water<br/>AO"]
-        BH1750["BH1750<br/>SDA/SCL"]
-    end
+    ESP --> V33
+    ESP --> GND
 
-    subgraph I2C["I2C Bus"]
-        BUS_SDA["SDA<br/>GPIO 21"]
-        BUS_SCL["SCL<br/>GPIO 22"]
-    end
+    V33 --> DHT["DHT22"]
+    V33 --> SOIL["Soil Moisture"]
+    V33 --> WATER["Water Level"]
+    V33 --> BH["BH1750 / GY-302"]
 
-    subgraph LCD["Display (5V)"]
-        LCD16["LCD 16x2<br/>I2C 0x27"]
-    end
+    DHT -->|"DATA GPIO4"| ESP
+    SOIL -->|"AO GPIO34"| ESP
+    WATER -->|"AO GPIO35"| ESP
 
-    DHT -->|GPIO 4| ESP
-    SOIL -->|GPIO 34| ESP
-    WATER -->|GPIO 35| ESP
-    BH1750 --> BUS_SDA
-    BH1750 --> BUS_SCL
-    BUS_SDA --> ESP
-    BUS_SCL --> ESP
-    LCD16 --> BUS_SDA
-    LCD16 --> BUS_SCL
-
-    style ESP fill:#4a90e2,color:#fff
-    style BH1750 fill:#f5a623,color:#fff
-    style LCD16 fill:#27ae60,color:#fff
+    ESP -->|"GPIO21 SDA"| I2C["I2C Bus"]
+    ESP -->|"GPIO22 SCL"| I2C
+    I2C --> BH
+    I2C --> LCD["LCD 16x2 I2C<br/>Address 0x27"]
 ```
 
 ### Diagram Wiring Aktuator & Relay
