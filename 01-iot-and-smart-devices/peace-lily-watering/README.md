@@ -247,40 +247,22 @@ graph LR
 ### Diagram Wiring Aktuator & Relay
 
 ```mermaid
-graph LR
+flowchart TB
     ESP["ESP32"]
+    R["Relay Module 4 Channel"]
+    
+    ESP -->|"GPIO 16"| R1["IN1 - Relay LED"]
+    ESP -->|"GPIO 27"| R2["IN2 - Relay Pump 1"]
+    ESP -->|"GPIO 26"| R3["IN3 - Relay Pump 2"]
+    ESP -->|"GPIO 17"| R4["IN4 - Relay Fan"]
 
-    subgraph RELAY["Relay 4-Channel"]
-        R_LED["Relay LED<br/>IN1 GPIO 16"]
-        R_P1["Relay Pump1<br/>IN2 GPIO 27"]
-        R_P2["Relay Pump2<br/>IN3 GPIO 26"]
-        R_FAN["Relay Fan<br/>IN4 GPIO 17"]
-    end
+    R1 -->|"Switch 5V"| LEDP["LED Strip 5V"]
+    ESP -->|"GPIO 25 PWM"| MOS["MOSFET Driver"]
+    MOS --> LEDP
 
-    subgraph ACT["Actuators"]
-        LED["LED Strip 5V<br/>via MOSFET"]
-        P1["Pump 1 5V"]
-        P2["Pump 2 5V"]
-        FAN["Fan 12V"]
-    end
-
-    MOSFET["MOSFET Driver<br/>PWM GPIO 25"]
-
-    ESP -->|GPIO 16| R_LED
-    ESP -->|GPIO 27| R_P1
-    ESP -->|GPIO 26| R_P2
-    ESP -->|GPIO 17| R_FAN
-    ESP -->|GPIO 25 PWM| MOSFET
-
-    R_LED -->|5V supply| LED
-    MOSFET -->|PWM| LED
-    R_P1 -->|5V supply| P1
-    R_P2 -->|5V supply| P2
-    R_FAN -->|12V battery| FAN
-
-    style ESP fill:#4a90e2,color:#fff
-    style MOSFET fill:#e67e22,color:#fff
-    style FAN fill:#3498db,color:#fff
+    R2 --> P1["Mini Pump 1"]
+    R3 --> P2["Mini Pump 2"]
+    R4 --> FAN["DC Fan 12V"]
 ```
 
 ### Tabel Wiring ESP32 — Sensor & LCD
