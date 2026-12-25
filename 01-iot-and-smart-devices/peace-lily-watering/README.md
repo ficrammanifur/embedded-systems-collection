@@ -55,22 +55,22 @@ Sistem pertanian otomatis berbasis **ESP32 DevKit V1** dengan monitoring multi-s
 
 ```mermaid
 graph LR
-    subgraph SENSORS["🔬 SENSORS"]
+    subgraph SENSORS["SENSORS"]
         BH1750["BH1750<br/>Lux<br/>I2C 0x23"]
         SOIL["Soil Moisture<br/>ADC 34"]
         WATER["Water Level<br/>ADC 35"]
         DHT["DHT22<br/>Temp + Humidity<br/>GPIO 4"]
     end
 
-    subgraph ESP["🧠 ESP32 DevKit V1"]
+    subgraph ESP["ESP32 DevKit V1"]
         MCU["ESP32<br/>Main Controller"]
     end
 
-    subgraph LCD["🖥 DISPLAY"]
+    subgraph LCD["DISPLAY"]
         LCD16["LCD 16x2 I2C<br/>0x27"]
     end
 
-    subgraph ACT["⚙️ ACTUATORS"]
+    subgraph ACT["ACTUATORS"]
         LED["LED Strip<br/>PWM GPIO25"]
         R_LED["Relay LED<br/>GPIO 16"]
         R_P1["Relay Pump 1<br/>GPIO 27"]
@@ -78,7 +78,7 @@ graph LR
         R_FAN["Relay Fan<br/>GPIO 17"]
     end
 
-    subgraph NET["🌐 NETWORK"]
+    subgraph NET["NETWORK"]
         TG["Telegram Bot<br/>@Bergarden_bot"]
     end
 
@@ -276,25 +276,117 @@ Estimasi tersebut merupakan perkiraan awal, bukan hasil pengukuran aktual. Arus 
 - Ukur arus total ketika beban aktif.
 - Hindari mengoperasikan seluruh beban apabila arus melampaui kemampuan converter.
 
-### Capacitor Installation
+### Capacitor Installation (5V Power Rail)
 
-Kapasitor elektrolit 100µF / 25V dipasang secara paralel pada rail 5V.
+Kapasitor elektrolit **100µF / 25V** dipasang secara **paralel** pada output DC-DC Step-Down 5V untuk membantu meredam fluktuasi tegangan sesaat akibat perubahan beban.
+
+#### Wiring Diagram
 
 ```text
-       +5V RAIL
-           |
-           +-------- (+) 100µF
-           |             |
-           |           (-)
-           |             |
-           +-------------+---- GND
+       DC-DC STEP-DOWN 5V
+       ┌─────────────────┐
+       │                 │
+       │  OUT+      OUT- │
+       └───┬─────────┬───┘
+           │         │
+           │         └────────────────── GND RAIL
+           │                                  │
+           │         ┌──────────────┐         │
+           ├─────────┤ (+)          │         │
+           │         │  100µF / 25V │         │
+           │         │ (-)          ├─────────┘
+           │         └──────────────┘
+           │
+           └────────────────────────── +5V RAIL
+                                             │
+                    ┌────────────────────────┤
+                    │           │           │
+                  ESP32       RELAY       LED/PUMP
+                   5V          5V           5V
 ```
 
-Perhatikan polaritas kapasitor:
-- Terminal positif menuju 5V.
-- Terminal negatif menuju GND.
+#### Connection Table
 
-Kapasitor membantu meredam perubahan tegangan sesaat, tetapi tidak menggantikan kebutuhan power supply dengan kapasitas arus yang cukup.
+| Capacitor Terminal | Connection |
+|---|---|
+| Positive (+) | DC-DC Step-Down OUT+ (5V) |
+| Negative (-) | DC-DC Step-Down OUT- (GND) |
+
+#### Installation Notes
+
+1. Pasang kapasitor pada output step-down, secara paralel antara 5V dan GND.
+2. Terminal positif kapasitor dihubungkan ke jalur 5V.
+3. Terminal negatif kapasitor dihubungkan ke jalur GND.
+4. Perhatikan tanda strip pada badan kapasitor elektrolit, yang umumnya menunjukkan terminal negatif (-).
+5. Pastikan polaritas benar sebelum sistem dinyalakan.
+
+**Function:**
+- Membantu meredam perubahan tegangan sesaat.
+- Membantu mengurangi gangguan tegangan ketika beban berubah.
+- Menjadi kapasitor penyangga pada rail distribusi 5V.
+
+> ⚠️ **Important:** Kapasitor bukan pengganti power supply dengan kapasitas arus yang memadai. Pastikan DC-DC Step-Down mampu menyuplai seluruh beban sistem. Jangan memasang kapasitor dengan polaritas terbalik.
+
+### MOSFET IRFZ44N — LED PWM Driver
+
+LED strip 5V dikendalikan menggunakan MOSFET **IRFZ44N** dengan teknik PWM dari ESP32 untuk mengatur tingkat kecerahan LED.
+
+#### Wiring Diagram
+
+```text
+             5V POWER SUPPLY
+                   |
+              Relay LED
+                   |
+                   +---------------- LED STRIP (+)
+                                          |
+                                     LED STRIP
+                                          |
+                   +---------------- LED STRIP (-)
+                   |
+                   D
+ESP32 GPIO25 ─220Ω─ G  IRFZ44N
+                   S
+                   |
+                   |
+              COMMON GND
+```
+
+#### IRFZ44N Pinout
+
+Dengan sisi tulisan komponen menghadap ke arah kita dan kaki mengarah ke bawah:
+
+| Pin | Nama | Koneksi |
+|---|---|---|
+| Pin 1 | Gate (G) | GPIO25 melalui resistor 220Ω |
+| Pin 2 | Drain (D) | LED Strip (-) |
+| Pin 3 | Source (S) | Common GND |
+
+**Catatan:** Pinout tersebut berlaku untuk IRFZ44N kemasan TO-220 dengan orientasi seperti dijelaskan. Periksa datasheet komponen sebelum pemasangan.
+
+#### Connection Table
+
+| Komponen | Koneksi |
+|---|---|
+| ESP32 GPIO25 | Resistor 220Ω → Gate |
+| IRFZ44N Drain | LED Strip (-) |
+| IRFZ44N Source | Common GND |
+| LED Strip (+) | Output 5V dari relay LED |
+| Power Supply GND | Common GND |
+| ESP32 GND | Common GND |
+
+#### Cara Kerja
+
+1. ESP32 mengirimkan sinyal PWM melalui GPIO25.
+2. Resistor 220Ω dipasang seri antara GPIO25 dan Gate.
+3. MOSFET mengatur jalur negatif LED strip melalui Drain dan Source.
+4. Perubahan duty cycle PWM mengatur tingkat kecerahan LED.
+
+**Important:**
+- Pastikan seluruh ground memiliki referensi yang sama.
+- Gunakan MOSFET dengan kemampuan arus yang sesuai dengan beban LED.
+- IRFZ44N bukan MOSFET logic-level yang ideal untuk dikendalikan langsung pada Gate 3.3V. Untuk performa switching yang optimal, pertimbangkan MOSFET logic-level yang spesifikasinya menjamin RDS(on) pada tegangan Gate 2.5–3.3V, atau gunakan gate driver yang sesuai.
+- Tambahkan resistor pull-down sekitar 10kΩ antara Gate dan Source agar LED tetap OFF ketika ESP32 belum aktif.
 
 ---
 
@@ -429,21 +521,21 @@ Pastikan jalur ground memiliki ukuran kabel yang sesuai arus beban. Sebaiknya gu
 
 ```mermaid
 graph LR
-    ESP["🧠 ESP32"]
+    ESP["ESP32"]
 
-    subgraph SENSORS["🔬 Sensors (3.3V)"]
+    subgraph SENSORS["Sensors (3.3V)"]
         DHT["DHT22<br/>DATA"]
         SOIL["Soil<br/>AO"]
         WATER["Water<br/>AO"]
         BH1750["BH1750<br/>SDA/SCL"]
     end
 
-    subgraph I2C["📡 I2C Bus"]
+    subgraph I2C["I2C Bus"]
         BUS_SDA["SDA<br/>GPIO 21"]
         BUS_SCL["SCL<br/>GPIO 22"]
     end
 
-    subgraph LCD["🖥 Display (5V)"]
+    subgraph LCD["Display (5V)"]
         LCD16["LCD 16x2<br/>I2C 0x27"]
     end
 
@@ -466,23 +558,23 @@ graph LR
 
 ```mermaid
 graph LR
-    ESP["🧠 ESP32"]
+    ESP["ESP32"]
 
-    subgraph RELAY["🔌 Relay 4-Channel"]
+    subgraph RELAY["Relay 4-Channel"]
         R_LED["Relay LED<br/>IN1 GPIO 16"]
         R_P1["Relay Pump1<br/>IN2 GPIO 27"]
         R_P2["Relay Pump2<br/>IN3 GPIO 26"]
         R_FAN["Relay Fan<br/>IN4 GPIO 17"]
     end
 
-    subgraph ACT["⚙️ Actuators"]
-        LED["💡 LED Strip 5V<br/>via MOSFET"]
-        P1["💦 Pump 1 5V"]
-        P2["💦 Pump 2 5V"]
-        FAN["🌀 Fan 12V"]
+    subgraph ACT["Actuators"]
+        LED["LED Strip 5V<br/>via MOSFET"]
+        P1["Pump 1 5V"]
+        P2["Pump 2 5V"]
+        FAN["Fan 12V"]
     end
 
-    MOSFET["⚡ MOSFET Driver<br/>PWM GPIO 25"]
+    MOSFET["MOSFET Driver<br/>PWM GPIO 25"]
 
     ESP -->|GPIO 16| R_LED
     ESP -->|GPIO 27| R_P1
@@ -585,7 +677,7 @@ Install via **Arduino IDE → Library Manager**:
 
 Buka file `.ino` di Arduino IDE, pilih board **ESP32 Dev Module**, klik **Upload**.
 
-### 2. 配网 (Pertama Kali)
+### 2. Akses Poin (Pertama Kali)
 
 1. ESP32 akan buat hotspot **`SmartFarm-AP`** password **`12345678`**
 2. Connect HP/laptop ke hotspot tersebut
@@ -675,7 +767,7 @@ flowchart TD
     WF --> LOCK
     NF --> LOCK
 
-    LOCK[⚡ POWER LOCK<br/>- P1 & P2 tidak barengan<br/>- Pompa ON → Fan OFF<br/>- LED bebas]
+    LOCK[POWER LOCK<br/>- P1 & P2 tidak barengan<br/>- Pompa ON → Fan OFF<br/>- LED bebas]
 
     LOCK --> APPLY[Apply ke relay]
 
@@ -689,7 +781,7 @@ flowchart TD
 flowchart TD
     MAN([autoMode = false]) --> CMD[User kirim perintah<br/>Telegram: /fan_on, /pump1_on, dll]
     CMD --> FLAG[Set manual override flag]
-    FLAG --> LOCK[⚡ POWER LOCK tetap berlaku]
+    FLAG --> LOCK[POWER LOCK tetap berlaku]
     LOCK --> APPLY[Apply ke relay]
     APPLY --> WAIT[Menunggu perintah berikut]
     WAIT --> RESET{User kirim /auto?}
@@ -802,27 +894,27 @@ flowchart TD
     START([Mulai]) --> INIT[Inisialisasi ESP32<br/>WiFi + Sensor + LCD]
     INIT --> LOOP[Loop Utama]
 
-    LOOP --> READ[🔬 Baca Sensor<br/>Soil, Water, DHT, BH1750]
-    READ --> CALC[📊 Hitung nilai<br/>Soil %, Water %, lux]
-    CALC --> MODE{🎛 autoMode?}
+    LOOP --> READ[Baca Sensor<br/>Soil, Water, DHT, BH1750]
+    READ --> CALC[Hitung nilai<br/>Soil %, Water %, lux]
+    CALC --> MODE{autoMode?}
 
-    MODE -->|AUTO| EVAL[⚙️ Evaluasi threshold]
-    MODE -->|MANUAL| OVERRIDE[📱 Manual override<br/>dari Telegram]
+    MODE -->|AUTO| EVAL[Evaluasi threshold]
+    MODE -->|MANUAL| OVERRIDE[Manual override<br/>dari Telegram]
 
-    EVAL --> LOCK[⚡ Power Lock<br/>Pompa/Fan]
+    EVAL --> LOCK[Power Lock<br/>Pompa/Fan]
     OVERRIDE --> LOCK
 
-    LOCK --> ACTUATE[🔌 Aktuasi Relay<br/>+ PWM LED]
+    LOCK --> ACTUATE[Aktuasi Relay<br/>+ PWM LED]
 
-    ACTUATE --> DISPLAY[🖥 Update LCD<br/>+ Fade LED]
-    DISPLAY --> COMM{📡 Telegram?}
+    ACTUATE --> DISPLAY[Update LCD<br/>+ Fade LED]
+    DISPLAY --> COMM{Telegram?}
 
-    COMM -->|Ada pesan| PROC[📱 Proses perintah]
+    COMM -->|Ada pesan| PROC[Proses perintah]
     COMM -->|Tidak ada| NEXT
 
     PROC --> NEXT{Cek interval<br/>berikutnya}
     NEXT -->|Loop| LOOP
-    NEXT -->|Push status| PUSH[📤 Push status<br/>tiap 30s]
+    NEXT -->|Push status| PUSH[Push status<br/>tiap 30s]
     PUSH --> LOOP
 
     style START fill:#2ecc71,color:#fff
@@ -836,10 +928,10 @@ flowchart TD
 flowchart TD
     START([Loop]) --> READ{BH1750<br/>sensor aktif?}
 
-    READ -->|Ya| MEASURE[📏 Baca BH1750<br/>Ukur lux]
-    READ -->|Tidak| SKIP[⏭ Skip<br/>LED manual]
+    READ -->|Ya| MEASURE[Baca BH1750<br/>Ukur lux]
+    READ -->|Tidak| SKIP[Skip<br/>LED manual]
 
-    MEASURE --> CALC[🧮 Hitung target<br/>brightness 0-255]
+    MEASURE --> CALC[Hitung target<br/>brightness 0-255]
 
     CALC --> MAP{Lux range?}
     MAP -->|≤ 50| B100[Set 100% = 255]
@@ -860,8 +952,8 @@ flowchart TD
     B0 --> FADE
     B00 --> FADE
 
-    FADE[📉 Fade PWM<br/>step 5 per 30ms] --> GPIO[⚡ GPIO 25<br/>MOSFET]
-    GPIO --> LED[💡 LED Strip<br/>brightness update]
+    FADE[Fade PWM<br/>step 5 per 30ms] --> GPIO[GPIO 25<br/>MOSFET]
+    GPIO --> LED[LED Strip<br/>brightness update]
 
     SKIP --> END([Loop End])
     LED --> END
@@ -874,12 +966,12 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    USBC["🔌 USB-C<br/>5V Input"] --> CHARGER["⚡ Charger<br/>CC/CV 12.6V"]
-    CHARGER -->|Charge| BMS["🛡 BMS 3S 20A<br/>+ Charge protection"]
-    BMS -->|B+/B-| BATT["🔋 Baterai 3S1P<br/>3× 18650"]
+    USBC["🔌 USB-C<br/>5V Input"] --> CHARGER["Charger<br/>CC/CV 12.6V"]
+    CHARGER -->|Charge| BMS["BMS 3S 20A<br/>+ Charge protection"]
+    BMS -->|B+/B-| BATT["Baterai 3S1P<br/>3× 18650"]
     BATT -->|Discharge| BMS
-    BMS -->|P+/P-| SW["⏻ Switch"]
-    SW --> LOAD["⚙️ Load<br/>Fan 12V + Step-down"]
+    BMS -->|P+/P-| SW["Switch"]
+    SW --> LOAD["Load<br/>Fan 12V + Step-down"]
 
     style USBC fill:#3498db,color:#fff
     style CHARGER fill:#f39c12,color:#fff
