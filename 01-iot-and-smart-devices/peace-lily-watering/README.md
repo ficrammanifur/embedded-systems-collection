@@ -47,22 +47,22 @@ Sistem pertanian otomatis berbasis **ESP32 DevKit V1** dengan monitoring multi-s
 
 ```mermaid
 graph LR
-    subgraph SENSORS["🔬 SENSORS"]
+    subgraph SENSORS["SENSORS"]
         BH1750["BH1750<br/>Lux<br/>I2C 0x23"]
         SOIL["Soil Moisture<br/>ADC 34"]
         WATER["Water Level<br/>ADC 35"]
         DHT["DHT22<br/>Temp + Humidity<br/>GPIO 4"]
     end
 
-    subgraph ESP["🧠 ESP32 DevKit V1"]
+    subgraph ESP["ESP32 DevKit V1"]
         MCU["ESP32<br/>Main Controller"]
     end
 
-    subgraph LCD["🖥 DISPLAY"]
+    subgraph LCD["DISPLAY"]
         LCD16["LCD 16x2 I2C<br/>0x27"]
     end
 
-    subgraph ACT["⚙️ ACTUATORS"]
+    subgraph ACT["ACTUATORS"]
         LED["LED Strip<br/>PWM GPIO25"]
         R_LED["Relay LED<br/>GPIO 16"]
         R_P1["Relay Pump 1<br/>GPIO 27"]
@@ -70,7 +70,7 @@ graph LR
         R_FAN["Relay Fan<br/>GPIO 17"]
     end
 
-    subgraph NET["🌐 NETWORK"]
+    subgraph NET["NETWORK"]
         TG["Telegram Bot<br/>@Bergarden_bot"]
     end
 
@@ -122,30 +122,30 @@ Sistem menggunakan **power hybrid**: baterai 3S1P sebagai sumber utama, USB-C un
 
 ```mermaid
 flowchart TD
-    USBC["🔌 USB-C 5V<br/>Input Charging"]
-    CHARGER["⚡ Charger CC/CV<br/>12.6V Output<br/>(untuk baterai 3S)"]
-    BMS["🛡 BMS 3S 20A<br/>Proteksi Baterai"]
-    BATT["🔋 Battery 3S1P<br/>3× 18650<br/>~11.1V nominal"]
-    SW["⏻ Main Switch<br/>ON/OFF"]
+    USBC["USB-C 5V<br/>Input Charging"]
+    CHARGER["Charger CC/CV<br/>12.6V Output<br/>(untuk baterai 3S)"]
+    BMS["BMS 3S 20A<br/>Proteksi Baterai"]
+    BATT["Battery 3S1P<br/>3× 18650<br/>~11.1V nominal"]
+    SW["Main Switch<br/>ON/OFF"]
 
     USBC -->|5V| CHARGER
     CHARGER -->|12.6V<br/>charge port| BMS
     BMS <-->|B+/B-/B1/B2| BATT
     BMS -->|P+/P- discharge| SW
 
-    SW -->|12V Baterai| FAN["🌀 DC Fan 12V<br/>0.25A"]
+    SW -->|12V Baterai| FAN["DC Fan 12V<br/>0.25A"]
     SW -->|12V Baterai| STEPDOWN["⬇ DC-DC Step-Down<br/>12V → 5V / 3A"]
-    STEPDOWN --> CAP["🔌 Kapasitor<br/>100µF/25V<br/>(paralel 5V-GND)"]
-    CAP --> RAIL5["📦 5V Power Rail"]
+    STEPDOWN --> CAP["Kapasitor<br/>100µF/25V<br/>(paralel 5V-GND)"]
+    CAP --> RAIL5["5V Power Rail"]
 
-    RAIL5 --> ESP32["🧠 ESP32<br/>VIN/5V"]
-    RAIL5 --> RELAY["🔌 Relay 4ch<br/>VCC 5V"]
-    RAIL5 --> LED["💡 LED Strip 5V<br/>via relay + MOSFET"]
-    RAIL5 --> PUMP1["💦 Mini Pump 1 5V<br/>via relay"]
-    RAIL5 --> PUMP2["💦 Mini Pump 2 5V<br/>via relay"]
+    RAIL5 --> ESP32["ESP32<br/>VIN/5V"]
+    RAIL5 --> RELAY["Relay 4ch<br/>VCC 5V"]
+    RAIL5 --> LED["LED Strip 5V<br/>via relay + MOSFET"]
+    RAIL5 --> PUMP1["Mini Pump 1 5V<br/>via relay"]
+    RAIL5 --> PUMP2["Mini Pump 2 5V<br/>via relay"]
 
-    ESP32 -->|3.3V internal| SENSORS["🔬 DHT22 / Soil /<br/>Water / BH1750"]
-    ESP32 -->|3.3V| LCD["🖥 LCD 16x2 I2C"]
+    ESP32 -->|3.3V internal| SENSORS["DHT22 / Soil /<br/>Water / BH1750"]
+    ESP32 -->|3.3V| LCD["LCD 16x2 I2C"]
 
     style BATT fill:#e74c3c,color:#fff
     style BMS fill:#f39c12,color:#fff
@@ -211,21 +211,21 @@ flowchart TD
 
 ```mermaid
 graph LR
-    ESP["🧠 ESP32"]
+    ESP["ESP32"]
 
-    subgraph SENSORS["🔬 Sensors (3.3V)"]
+    subgraph SENSORS["Sensors (3.3V)"]
         DHT["DHT22<br/>DATA"]
         SOIL["Soil<br/>AO"]
         WATER["Water<br/>AO"]
         BH1750["BH1750<br/>SDA/SCL"]
     end
 
-    subgraph I2C["📡 I2C Bus"]
+    subgraph I2C["I2C Bus"]
         BUS_SDA["SDA<br/>GPIO 21"]
         BUS_SCL["SCL<br/>GPIO 22"]
     end
 
-    subgraph LCD["🖥 Display (5V)"]
+    subgraph LCD["Display (5V)"]
         LCD16["LCD 16x2<br/>I2C 0x27"]
     end
 
@@ -248,23 +248,23 @@ graph LR
 
 ```mermaid
 graph LR
-    ESP["🧠 ESP32"]
+    ESP["ESP32"]
 
-    subgraph RELAY["🔌 Relay 4-Channel"]
+    subgraph RELAY["Relay 4-Channel"]
         R_LED["Relay LED<br/>IN1 GPIO 16"]
         R_P1["Relay Pump1<br/>IN2 GPIO 27"]
         R_P2["Relay Pump2<br/>IN3 GPIO 26"]
         R_FAN["Relay Fan<br/>IN4 GPIO 17"]
     end
 
-    subgraph ACT["⚙️ Actuators"]
-        LED["💡 LED Strip 5V<br/>via MOSFET"]
-        P1["💦 Pump 1 5V"]
-        P2["💦 Pump 2 5V"]
-        FAN["🌀 Fan 12V"]
+    subgraph ACT["Actuators"]
+        LED["LED Strip 5V<br/>via MOSFET"]
+        P1["Pump 1 5V"]
+        P2["Pump 2 5V"]
+        FAN["Fan 12V"]
     end
 
-    MOSFET["⚡ MOSFET Driver<br/>PWM GPIO 25"]
+    MOSFET["MOSFET Driver<br/>PWM GPIO 25"]
 
     ESP -->|GPIO 16| R_LED
     ESP -->|GPIO 27| R_P1
@@ -457,7 +457,7 @@ flowchart TD
     WF --> LOCK
     NF --> LOCK
 
-    LOCK[⚡ POWER LOCK<br/>- P1 & P2 tidak barengan<br/>- Pompa ON → Fan OFF<br/>- LED bebas]
+    LOCK[POWER LOCK<br/>- P1 & P2 tidak barengan<br/>- Pompa ON → Fan OFF<br/>- LED bebas]
 
     LOCK --> APPLY[Apply ke relay]
 
@@ -471,7 +471,7 @@ flowchart TD
 flowchart TD
     MAN([autoMode = false]) --> CMD[User kirim perintah<br/>Telegram: /fan_on, /pump1_on, dll]
     CMD --> FLAG[Set manual override flag]
-    FLAG --> LOCK[⚡ POWER LOCK tetap berlaku]
+    FLAG --> LOCK[POWER LOCK tetap berlaku]
     LOCK --> APPLY[Apply ke relay]
     APPLY --> WAIT[Menunggu perintah berikut]
     WAIT --> RESET{User kirim /auto?}
@@ -584,27 +584,27 @@ flowchart TD
     START([Mulai]) --> INIT[Inisialisasi ESP32<br/>WiFi + Sensor + LCD]
     INIT --> LOOP[Loop Utama]
 
-    LOOP --> READ[🔬 Baca Sensor<br/>Soil, Water, DHT, BH1750]
-    READ --> CALC[📊 Hitung nilai<br/>Soil %, Water %, lux]
-    CALC --> MODE{🎛 autoMode?}
+    LOOP --> READ[Baca Sensor<br/>Soil, Water, DHT, BH1750]
+    READ --> CALC[Hitung nilai<br/>Soil %, Water %, lux]
+    CALC --> MODE{autoMode?}
 
-    MODE -->|AUTO| EVAL[⚙️ Evaluasi threshold]
-    MODE -->|MANUAL| OVERRIDE[📱 Manual override<br/>dari Telegram]
+    MODE -->|AUTO| EVAL[Evaluasi threshold]
+    MODE -->|MANUAL| OVERRIDE[Manual override<br/>dari Telegram]
 
-    EVAL --> LOCK[⚡ Power Lock<br/>Pompa/Fan]
+    EVAL --> LOCK[Power Lock<br/>Pompa/Fan]
     OVERRIDE --> LOCK
 
-    LOCK --> ACTUATE[🔌 Aktuasi Relay<br/>+ PWM LED]
+    LOCK --> ACTUATE[Aktuasi Relay<br/>+ PWM LED]
 
-    ACTUATE --> DISPLAY[🖥 Update LCD<br/>+ Fade LED]
-    DISPLAY --> COMM{📡 Telegram?}
+    ACTUATE --> DISPLAY[Update LCD<br/>+ Fade LED]
+    DISPLAY --> COMM{Telegram?}
 
-    COMM -->|Ada pesan| PROC[📱 Proses perintah]
+    COMM -->|Ada pesan| PROC[Proses perintah]
     COMM -->|Tidak ada| NEXT
 
     PROC --> NEXT{Cek interval<br/>berikutnya}
     NEXT -->|Loop| LOOP
-    NEXT -->|Push status| PUSH[📤 Push status<br/>tiap 30s]
+    NEXT -->|Push status| PUSH[Push status<br/>tiap 30s]
     PUSH --> LOOP
 
     style START fill:#2ecc71,color:#fff
@@ -618,10 +618,10 @@ flowchart TD
 flowchart TD
     START([Loop]) --> READ{BH1750<br/>sensor aktif?}
 
-    READ -->|Ya| MEASURE[📏 Baca BH1750<br/>Ukur lux]
-    READ -->|Tidak| SKIP[⏭ Skip<br/>LED manual]
+    READ -->|Ya| MEASURE[Baca BH1750<br/>Ukur lux]
+    READ -->|Tidak| SKIP[Skip<br/>LED manual]
 
-    MEASURE --> CALC[🧮 Hitung target<br/>brightness 0-255]
+    MEASURE --> CALC[Hitung target<br/>brightness 0-255]
 
     CALC --> MAP{Lux range?}
     MAP -->|≤ 50| B100[Set 100% = 255]
@@ -642,8 +642,8 @@ flowchart TD
     B0 --> FADE
     B00 --> FADE
 
-    FADE[📉 Fade PWM<br/>step 5 per 30ms] --> GPIO[⚡ GPIO 25<br/>MOSFET]
-    GPIO --> LED[💡 LED Strip<br/>brightness update]
+    FADE[Fade PWM<br/>step 5 per 30ms] --> GPIO[GPIO 25<br/>MOSFET]
+    GPIO --> LED[LED Strip<br/>brightness update]
 
     SKIP --> END([Loop End])
     LED --> END
@@ -656,12 +656,12 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    USBC["🔌 USB-C<br/>5V Input"] --> CHARGER["⚡ Charger<br/>CC/CV 12.6V"]
-    CHARGER -->|Charge| BMS["🛡 BMS 3S 20A<br/>+ Charge protection"]
-    BMS -->|B+/B-| BATT["🔋 Baterai 3S1P<br/>3× 18650"]
+    USBC["USB-C<br/>5V Input"] --> CHARGER["Charger<br/>CC/CV 12.6V"]
+    CHARGER -->|Charge| BMS["BMS 3S 20A<br/>+ Charge protection"]
+    BMS -->|B+/B-| BATT["Baterai 3S1P<br/>3× 18650"]
     BATT -->|Discharge| BMS
-    BMS -->|P+/P-| SW["⏻ Switch"]
-    SW --> LOAD["⚙️ Load<br/>Fan 12V + Step-down"]
+    BMS -->|P+/P-| SW["Switch"]
+    SW --> LOAD["Load<br/>Fan 12V + Step-down"]
 
     style USBC fill:#3498db,color:#fff
     style CHARGER fill:#f39c12,color:#fff
