@@ -1,97 +1,57 @@
-
 #include <WiFi.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
 
-// ================================
-// CONFIGURATION
-// ================================
-
-#define TOUCH_PIN 4
+#define BUTTON_PIN 4
 #define WIFI_CHANNEL 1
 
-// GANTI DENGAN MAC RECEIVER!
-uint8_t receiverMAC[] = {
-  0x88, 0x56, 0xA6,
-  0x7C, 0x47, 0x14
+// Broadcast MAC
+uint8_t broadcastMAC[] = {
+  0xFF, 0xFF, 0xFF,
+  0xFF, 0xFF, 0xFF
 };
 
-// ================================
-// DATA STRUCTURE
-// ================================
-
-typedef struct {
-  uint8_t touchState;
+// Data structure
+typedef struct __attribute__((packed)) {
+  uint8_t buttonState;
   uint32_t counter;
-} TouchData;
+} ButtonData;
 
-TouchData data;
+ButtonData packet;
 
-uint8_t lastState = 0;
-uint32_t packetCounter = 0;
+uint32_t counter = 0;
+uint32_t lastSend = 0;
 
-// ================================
-// SEND CALLBACK
-// ================================
+uint8_t lastButtonState = 0;
 
 void onDataSent(
-  const wifi_tx_info_t *tx_info,
+  const wifi_tx_info_t *info,
   esp_now_send_status_t status
 ) {
-  Serial.print("Send Status: ");
-
   if (status == ESP_NOW_SEND_SUCCESS) {
-    Serial.println("SUCCESS");
+    Serial.println("TX: SUCCESS");
   } else {
-    Serial.println("FAILED");
+    Serial.println("TX: FAILED");
   }
 }
-
-// ================================
-// SEND DATA
-// ================================
-
-void sendTouchState(uint8_t state) {
-
-  data.touchState = state;
-  data.counter = ++packetCounter;
-
-  esp_err_t result = esp_now_send(
-    receiverMAC,
-    (uint8_t *)&data,
-    sizeof(data)
-  );
-
-  Serial.print("Sending: ");
-
-  Serial.println(
-    state ? "TOUCH" : "RELEASE"
-  );
-
-  if (result != ESP_OK) {
-    Serial.println("Send Error!");
-  }
-}
-
-// ================================
-// SETUP
-// ================================
 
 void setup() {
   Serial.begin(115200);
+  delay(1000);
 
-  pinMode(TOUCH_PIN, INPUT);
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
 
   WiFi.mode(WIFI_STA);
+  esp_wifi_set_ps(WIFI_PS_NONE);
 
   esp_wifi_set_channel(
     WIFI_CHANNEL,
     WIFI_SECOND_CHAN_NONE
   );
 
-  Serial.println("\nESP-NOW TRANSMITTER");
+  Serial.println("\nESP-NOW BUTTON TRANSMITTER");
 
-  Serial.print("MAC Address: ");
+  Serial.print("MAC: ");
   Serial.println(WiFi.macAddress());
 
   if (esp_now_init() != ESP_OK) {
@@ -101,54 +61,55 @@ void setup() {
 
   esp_now_register_send_cb(onDataSent);
 
-  // Register receiver peer
-  esp_now_peer_info_t peerInfo = {};
+  esp_now_peer_info_t peer = {};
 
-  memcpy(
-    peerInfo.peer_addr,
-    receiverMAC,
-    6
-  );
+  memcpy(peer.peer_addr, broadcastMAC, 6);
 
-  peerInfo.channel = WIFI_CHANNEL;
-  peerInfo.encrypt = false;
-  peerInfo.ifidx = WIFI_IF_STA;
+  peer.channel = WIFI_CHANNEL;
+  peer.ifidx = WIFI_IF_STA;
+  peer.encrypt = false;
 
-  if (esp_now_add_peer(&peerInfo) != ESP_OK) {
-    Serial.println("ADD PEER FAILED!");
+  if (esp_now_add_peer(&peer) != ESP_OK) {
+    Serial.println("PEER FAILED!");
     return;
   }
 
   Serial.println("Transmitter Ready!");
 
-  // Initial state
-  lastState = digitalRead(TOUCH_PIN);
-
-  sendTouchState(lastState);
+  lastButtonState =
+    (digitalRead(BUTTON_PIN) == LOW) ? 1 : 0;
 }
-
-// ================================
-// LOOP
-// ================================
 
 void loop() {
 
-  uint8_t currentState = digitalRead(TOUCH_PIN);
+  uint8_t currentState =
+    (digitalRead(BUTTON_PIN) == LOW) ? 1 : 0;
 
-  // Send only when state changes
-  if (currentState != lastState) {
+  // Detect button change
+  if (currentState != lastButtonState) {
+    Serial.println(
+      currentState ? "BUTTON PRESSED" : "BUTTON RELEASED"
+    );
 
-    delay(30); // Debounce
-
-    currentState = digitalRead(TOUCH_PIN);
-
-    if (currentState != lastState) {
-
-      lastState = currentState;
-
-      sendTouchState(currentState);
-    }
+    lastButtonState = currentState;
   }
 
-  delay(10);
+  // Send every 200 ms
+  if (millis() - lastSend >= 200) {
+
+    lastSend = millis();
+
+    packet.buttonState = currentState;
+    packet.counter = ++counter;
+
+    esp_err_t result = esp_now_send(
+      broadcastMAC,
+      (uint8_t *)&packet,
+      sizeof(packet)
+    );
+
+    if (result != ESP_OK) {
+      Serial.printf("SEND ERROR: %d\n", result);
+    }
+  }
 }
