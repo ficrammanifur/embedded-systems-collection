@@ -6,8 +6,8 @@
 #include <AudioOutputI2S.h>
 #include <math.h>
 
-const char* ssid     = "FRISS";
-const char* password = "mamahfris";
+const char* ssid     = "Pacee";
+const char* password = "Qwerty123";
 
 #define I2S_BCLK 26
 #define I2S_LRC  27
@@ -24,7 +24,7 @@ void playNote(float freq, int ms) {
   for (int i = 0; i < total; i++) {
     float t = (float)i / rate;
     float env = min(1.0f, i / 400.0f) * (1.0f - (float)i / total);  // fade in & out
-    int16_t v = (int16_t)(sinf(2 * PI * freq * t) * env * 10000);
+    int16_t v = (int16_t)(sinf(2 * PI * freq * t) * env * 20000);
     int16_t sample[2] = { v, v };
     while (!out->ConsumeSample(sample)) delay(1);
   }
@@ -132,7 +132,7 @@ void setup() {
 
   out = new AudioOutputI2S();
   out->SetPinout(I2S_BCLK, I2S_LRC, I2S_DOUT);
-  out->SetGain(0.5);
+  out->SetGain(1.0);
 
   Serial.println("Ketik kalimat di Serial Monitor:");
 }
